@@ -13,8 +13,10 @@
   "auto_submit": false,
   "filler_word_removal_enabled": true,
   "selected_microphone": null,
-  "autostart_enabled": true,
+  "// autostart": "Off here because the LaunchAgent local.ian.handy starts Handy at login with HF_HOME on the internal SSD.",
+  "autostart_enabled": false,
   "start_hidden": true,
+  "model_unload_timeout": "never",
   "custom_words": [
     "Claude", "Codex", "Anthropic", "OpenAI", "Opus", "Sonnet", "Haiku",
     "GitHub", "repo", "README", "CLAUDE.md", "AGENTS.md", "MCP", "CLI", "TUI",

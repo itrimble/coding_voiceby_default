@@ -43,12 +43,26 @@ else
 fi
 if [[ -f "$HANDY_LOG" ]]; then
   reg=$(grep 'Registered handy-keys shortcut: transcribe' "$HANDY_LOG" | tail -1 | sed 's/.*transcribe -> //')
-  [[ -n "$reg" ]] && ok "last registered hotkey: $reg" || warn "no hotkey registration in log yet"
+  # Handy rotates this log without keeping the old one, so absence is "unknown", not failure.
+  [[ -n "$reg" ]] && ok "last registered hotkey: $reg" \
+    || warn "hotkey registration not in the current log (it rotates); press the hotkey once to confirm"
   grep -q 'permission to simulate input' "$HANDY_LOG" && ok "Accessibility granted (can paste)" \
-    || warn "no Accessibility confirmation in log; check Privacy & Security > Accessibility"
+    || warn "Accessibility not confirmed in the current log (it rotates); if text never pastes, check Privacy & Security > Accessibility"
 fi
-osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null | grep -q Handy \
-  && ok "starts at login" || warn "not a login item"
+HANDY_HF="$HOME/Library/Application Support/com.pais.handy/hf"
+if launchctl print "gui/$(id -u)/local.ian.handy" >/dev/null 2>&1; then
+  ok "starts at login (LaunchAgent local.ian.handy)"
+else
+  warn "LaunchAgent local.ian.handy not loaded (run scripts/install.sh)"
+fi
+pid=$(pgrep -x handy | head -1)
+if [[ -n "$pid" ]]; then
+  if ps eww -p "$pid" | grep -qF "HF_HOME=$HANDY_HF"; then
+    ok "models load from the internal SSD"
+  else
+    warn "Handy was started another way, so models may load from the USB drive (slow first dictation). Fix: launchctl kickstart -k gui/$(id -u)/local.ian.handy"
+  fi
+fi
 
 echo "Claude Code"
 if [[ -f "$CLAUDE_SETTINGS" ]]; then

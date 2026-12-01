@@ -89,6 +89,30 @@ scripts/mic-check.sh "USB Audio" --play
 
 Not done: the AirPods stem press stays as play/pause. Turning it into a talk button would hijack media control everywhere, and Handy's hold-a-key flow is more reliable.
 
+## Speed: why it was slow, and what fixed it
+
+**Symptom (30 Nov 2026):** most dictations came back in a fraction of a second, but some took 25–38 seconds.
+
+**Cause:** your Hugging Face cache lives on the external drive (`HF_HOME` points to `/Volumes/2TB External/...`), and that drive is a WD My Passport, a spinning USB hard disk. Handy maps the 2.2 GB model straight from that file, so whenever macOS had dropped the file from memory (after a restart, or under memory pressure), the first dictation read it off the disk.
+
+| Measured on this MBP | Result |
+|---|---|
+| USB hard drive, uncached read | 115 MB/s |
+| Internal SSD, uncached read | ~4,600 MB/s |
+| Slow dictations in Handy's log (USB drive) | 25.7 s for 8.3 s of speech; 38.0 s for 3.7 s |
+| Model on the SSD, fresh process (`scripts/speed-test.sh`) | 0.45 s load + 1.2 s first pass |
+| Every dictation after that | 0.35–0.39 s for 9.8 s of speech (about 25× real time) |
+
+**Fix:** Handy now keeps its own copy of the model on the internal SSD (`~/Library/Application Support/com.pais.handy/hf`, 2.2 GB) and starts at login from the LaunchAgent `local.ian.handy`, which gives it its own `HF_HOME`. Everything else on the Mac still uses the external cache. Bonus: dictation no longer needs the external drive plugged in. Your "Unload model: Never" setting keeps the model in memory too.
+
+**One thing to avoid:** if you quit Handy and reopen it from Finder or Spotlight, it starts with the shared `HF_HOME` and models load from the USB drive again. Restart it the right way with:
+```bash
+launchctl kickstart -k gui/$(id -u)/local.ian.handy
+```
+`scripts/doctor.sh` warns you when Handy was started the other way.
+
+**Check it yourself any time:** `scripts/speed-test.sh` speaks a test sentence, runs it through Handy's own headless benchmark, and prints load, first-pass and warm times plus the transcript. It doesn't use the mic, doesn't paste anything, and leaves the running app alone.
+
 ## Make it smarter
 
 **Custom words.** `config/handy.json` has a list (Claude, Codex, Tuist, Tailscale, Strix, and so on) that Handy nudges near-misses toward. Add the names you keep saying, then run `scripts/install.sh` again. Keep the list short: every entry is a word that a near-miss can be "corrected" into.
@@ -103,12 +127,13 @@ Not done: the AirPods stem press stays as play/pause. Turning it into a talk but
 
 ```bash
 scripts/install.sh --dry-run   # show what would change
-scripts/install.sh             # apply: Handy settings, login item, Claude Code voice
+scripts/install.sh             # apply: Handy settings, model on SSD, LaunchAgent, Claude Code voice
 scripts/doctor.sh              # read-only health check
-scripts/uninstall.sh           # voice off, Handy no longer starts at login (add --remove-app to delete it)
+scripts/speed-test.sh          # how fast is transcription right now?
+scripts/uninstall.sh           # voice off, LaunchAgent removed (add --remove-app to delete Handy)
 ```
 
-The installer is safe to re-run. It merges only the keys in `config/` and backs up every file first, to `~/.local/state/voice-by-default/backups`. It has to quit Handy briefly, because Handy rewrites its settings file when it exits.
+The installer is safe to re-run. It enforces the values in `config/handy.json`, so if you change a setting in Handy's window, copy it into that file too, or the next install will undo it. It merges only the keys in `config/` and backs up every file first, to `~/.local/state/voice-by-default/backups`. It has to quit Handy briefly, because Handy rewrites its settings file when it exits.
 
 Permissions you grant by hand (System Settings > Privacy & Security):
 - **Handy:** Microphone and Accessibility (to paste).
@@ -127,6 +152,6 @@ Permissions you grant by hand (System Settings > Privacy & Security):
 
 ## Not verified yet
 
-Verified: the settings were applied and Handy registered Left Option (its log shows `Modifiers(OPT_LEFT), key: None`); Handy's log shows 6 successful pastes from your onboarding test; `scripts/uninstall.sh` and then `scripts/install.sh` were both run for real and `scripts/doctor.sh` passed after each; doctor exits 1 against a deliberately broken settings file; the AirPods sample rates above were measured; the merge helper has 7 passing tests (`python3 -m unittest discover tests`).
+Verified: the slow first dictation was traced and fixed (see Speed, with measurements); the settings were applied and Handy registered Left Option (its log shows `Modifiers(OPT_LEFT), key: None`); Handy's log shows 6 successful pastes from your onboarding test; `scripts/uninstall.sh` and then `scripts/install.sh` were both run for real and `scripts/doctor.sh` passed after each; doctor exits 1 against a deliberately broken settings file; the AirPods sample rates above were measured; the merge helper has 7 passing tests (`python3 -m unittest discover tests`).
 
 Not verified by me, because it needs your voice and hands: how accurate the transcription is in real use, whether Left Option paste works in every app listed, how AirPods mode behaves when the iPhone is holding the AirPods, and how Claude Code's Space-to-talk behaves in iTerm and Warp. The drill above checks all of it in five minutes.

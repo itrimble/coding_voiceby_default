@@ -13,6 +13,12 @@ BACKUPS="$HOME/.local/state/voice-by-default/backups"
 HANDY_APP="/Applications/Handy.app"
 HANDY_STORE="$HOME/Library/Application Support/com.pais.handy/settings_store.json"
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
+# Handy keeps its models on the internal SSD, whatever HF_HOME the rest of the
+# Mac uses. Mapping 2 GB of weights from a USB hard drive made the first
+# dictation after a cold cache take 25-38 s (115 MB/s); from the SSD it's ~2 s.
+HANDY_HF="$HOME/Library/Application Support/com.pais.handy/hf"
+AGENT_LABEL="local.ian.handy"
+AGENT_PLIST="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 
 DRY=""; DO_CLAUDE=1; DO_HANDY=1
 for arg in "$@"; do
@@ -45,30 +51,57 @@ if (( DO_HANDY )); then
     exit 1
   fi
 
+  # 1. Copy the selected model from the shared HF cache to Handy's own one.
+  model=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["settings"].get("selected_model",""))' "$HANDY_STORE")
+  repo_dir="models--$(cut -d/ -f1-2 <<<"$model" | sed 's#/#--#')"
+  shared_hf="$(launchctl getenv HF_HOME 2>/dev/null || true)"; shared_hf="${shared_hf:-$HOME/.cache/huggingface}"
+  if [[ "$model" == */*/* && ! -d "$HANDY_HF/hub/$repo_dir" ]]; then
+    if [[ -d "$shared_hf/hub/$repo_dir" ]]; then
+      if [[ -n "$DRY" ]]; then echo "  would copy $repo_dir to $HANDY_HF/hub"
+      else mkdir -p "$HANDY_HF/hub" && cp -a "$shared_hf/hub/$repo_dir" "$HANDY_HF/hub/" \
+        && find "$HANDY_HF/hub/$repo_dir" -name '*.lock' -delete && echo "  Model copied to internal SSD: $repo_dir"; fi
+    else
+      echo "  Model $model not found locally; Handy will download it to $HANDY_HF on first use."
+    fi
+  else
+    echo "  Model on internal SSD: ${repo_dir}"
+  fi
+
   if [[ -n "$DRY" ]]; then
     $MERGE "$HANDY_STORE" "$ROOT/config/handy.json" --under settings --dry-run
+    echo "  would install LaunchAgent $AGENT_PLIST (HF_HOME=$HANDY_HF) and remove Handy login items"
   else
-    # Handy rewrites its store on quit, so it must be closed while we edit.
+    # 2. Handy rewrites its store on quit, so it must be closed while we edit.
+    launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || true
     if handy_running; then
       osascript -e 'tell application "Handy" to quit' >/dev/null 2>&1 || true
       for _ in $(seq 1 20); do handy_running || break; sleep 0.5; done
       handy_running && { echo "  Handy didn't quit; close it from the menu bar and re-run." >&2; exit 1; }
     fi
     $MERGE "$HANDY_STORE" "$ROOT/config/handy.json" --under settings --backup-dir "$BACKUPS"
-    open -a Handy --args --start-hidden
-    echo "  Handy relaunched in the menu bar."
-  fi
 
-  # Start at login. Handy's own toggle covers this when set from its UI; a
-  # login item is the belt-and-braces version that works from a script.
-  if osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null | grep -q 'Handy'; then
-    echo "  Login item: present"
-  elif [[ -n "$DRY" ]]; then
-    echo "  would add Handy as a hidden login item"
-  else
-    osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$HANDY_APP\", hidden:true}" >/dev/null \
-      && echo "  Login item: added" \
-      || echo "  Login item: could not add (allow your terminal to control System Events, or turn on 'Launch at login' in Handy)"
+    # 3. Start at login through launchd, so HF_HOME applies. A plain login item
+    #    (or Handy's own toggle) would inherit the shared HF_HOME instead.
+    while osascript -e 'tell application "System Events" to delete login item "Handy"' >/dev/null 2>&1; do
+      echo "  Removed plain login item (replaced by LaunchAgent)"
+    done
+    mkdir -p "$(dirname "$AGENT_PLIST")"
+    cat > "$AGENT_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AGENT_LABEL</string>
+  <key>ProgramArguments</key><array>
+    <string>$HANDY_APP/Contents/MacOS/handy</string><string>--start-hidden</string>
+  </array>
+  <key>EnvironmentVariables</key><dict><key>HF_HOME</key><string>$HANDY_HF</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+</dict></plist>
+PLIST
+    plutil -lint -s "$AGENT_PLIST"
+    launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST"
+    echo "  Handy started by LaunchAgent $AGENT_LABEL (HF_HOME on internal SSD)."
   fi
 fi
 
