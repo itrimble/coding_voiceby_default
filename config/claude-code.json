@@ -1,0 +1,5 @@
+{
+  "// what": "Merged into ~/.claude/settings.json. Same keys /voice writes. Hold Space in an empty or partial prompt to dictate.",
+  "voiceEnabled": true,
+  "voice": { "enabled": true, "mode": "hold" }
+}
