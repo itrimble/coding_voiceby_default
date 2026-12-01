@@ -32,7 +32,7 @@ Per harness:
 | `claude-lab`, `codex-lab`, other lab launchers | Left Option | `/voice` needs a claude.ai login, so lab sessions rely on Handy. |
 | `codex` | Left Option | Codex's own voice key starts a spoken *conversation*, not dictation. Use Handy. |
 | `grok`, `qwen`, `opencode` | Left Option | No built-in dictation. |
-| Claude.app, ChatGPT.app, Cursor | Left Option | Each also has its own mic button if you prefer clicking. |
+| Claude.app, ChatGPT.app, Cursor | Left Option | Works in any text box they show. |
 | iTerm, Warp | Left Option | Handy pastes through the clipboard; check once in each terminal (drill step 2). |
 
 Why Left Option and not the usual Option+Space: ChatGPT.app already owns Option+Space on this Mac (its launcher). Left Option on its own types nothing, so holding it can't leave junk in your prompt.
@@ -43,7 +43,7 @@ Do this once and it sticks.
 
 1. Open a terminal and start `claude`. Click into the prompt.
 2. Hold Left Option, say "list the files in this folder and tell me which one is biggest", release. Read the text. Press Enter.
-3. Hold **Space** (Claude's own voice), say the same thing, release. Compare the two transcripts. Use whichever reads better for you. For code words, Claude's cloud model tends to know them; Handy is local and private.
+3. Hold **Space** (Claude's own voice), say the same thing, release. Compare the two transcripts. Use whichever reads better for you. Handy stays on this Mac; Claude's runs in Anthropic's cloud.
 4. Tap Left Option (don't hold it). Talk for 30 seconds about something you want built. Tap again. This is how you write a long brief.
 5. Hold Left Option, say something, then press **Esc** before releasing. Nothing gets pasted. That's your undo.
 6. Open Claude.app or ChatGPT.app and repeat step 2. Same key, same result.
@@ -60,7 +60,7 @@ Do this once and it sticks.
 ## AirPods Pro 3: what's tuned, and what's measured
 
 **Set by this repo:**
-- **Handy's AirPods mode is on.** If your iPhone or iPad is holding the AirPods when you press the key, Handy pulls them to this Mac for the recording, so the mic doesn't hand you silence. Handy marks this *experimental*.
+- **Handy's AirPods mode is switched on.** Handy describes it as: if another Apple device is playing through the AirPods, move them to this Mac while recording so the mic doesn't hand you silence. Handy labels it *experimental*, and I haven't tested it with the iPhone holding the AirPods.
 - **Start/stop chime in the AirPods** at 60% volume.
 - **Mic = system default**, which is the AirPods whenever they're connected.
 
@@ -70,7 +70,9 @@ Do this once and it sticks.
 |---|---|---|
 | Mic closed | 24 kHz | 48 kHz |
 | Mic open (dictating) | 24 kHz | **24 kHz** |
-| ~20–25 s after it closes | 24 kHz | 48 kHz again |
+| Roughly 20–25 s after it closes* | 24 kHz | 48 kHz again |
+
+*Not timed precisely: playback was still 24 kHz 5 s after my test clip and back to 48 kHz about 20 s later, but Handy's onboarding test was also using the mic in that window.
 
 That's Bluetooth headset mode: while the AirPods mic is live, playback drops to call quality. For dictation it doesn't matter, but if music sounds muddy for a few seconds after you dictate, this is why. It's also why "always-on microphone" stays **off** here, because it would keep your AirPods in call quality all day.
 
@@ -125,6 +127,6 @@ Permissions you grant by hand (System Settings > Privacy & Security):
 
 ## Not verified yet
 
-Verified: the settings were applied and Handy registered the hotkey (checked in its log); the AirPods sample rates above were measured; the merge helper has tests (`python3 -m unittest discover tests`).
+Verified: the settings were applied and Handy registered Left Option (its log shows `Modifiers(OPT_LEFT), key: None`); Handy's log shows 6 successful pastes from your onboarding test; `scripts/uninstall.sh` and then `scripts/install.sh` were both run for real and `scripts/doctor.sh` passed after each; doctor exits 1 against a deliberately broken settings file; the AirPods sample rates above were measured; the merge helper has 7 passing tests (`python3 -m unittest discover tests`).
 
 Not verified by me, because it needs your voice and hands: how accurate the transcription is in real use, whether Left Option paste works in every app listed, how AirPods mode behaves when the iPhone is holding the AirPods, and how Claude Code's Space-to-talk behaves in iTerm and Warp. The drill above checks all of it in five minutes.
