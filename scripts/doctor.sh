@@ -35,7 +35,11 @@ line("OK" if b == wb else "WARN", f"hotkey: {b} ({s.get('shortcut_activation')})
 line("OK" if s.get("onboarding_completed") else "FAIL", f"onboarding completed: {s.get('onboarding_completed')}")
 line("OK" if s.get("selected_model") else "FAIL", f"model: {s.get('selected_model') or 'none selected'}")
 line("OK" if s.get("airpods_mode") else "WARN", f"AirPods mode: {s.get('airpods_mode')}")
-line("OK", f"microphone: {s.get('selected_microphone') or 'system default'}; custom words: {len(s.get('custom_words') or [])}")
+mic, clam = s.get("selected_microphone"), s.get("clamshell_microphone")
+line("OK" if not mic and not clam else "WARN",
+     f"microphone: {mic or 'system default'}" + (f", lid-closed mic: {clam}" if clam else "")
+     + ("" if not mic and not clam else " (a named mic bypasses scripts/mic-router.sh; set Default in Handy)"))
+line("OK", f"custom words: {len(s.get('custom_words') or [])}")
 PY
 )
 else
@@ -89,7 +93,19 @@ echo "Audio"
 audio=$(system_profiler SPAudioDataType 2>/dev/null)
 in_dev=$(echo "$audio" | awk '/^        [^ ].*:$/{d=$0} /Default Input Device: Yes/{gsub(/^ +|:$/,"",d); print d}')
 out_dev=$(echo "$audio" | awk '/^        [^ ].*:$/{d=$0} /Default Output Device: Yes/{gsub(/^ +|:$/,"",d); print d}')
-[[ "$in_dev" == *AirPods* ]] && ok "default input: $in_dev" || warn "default input: ${in_dev:-unknown} (not AirPods)"
+lid=$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null); [[ "$lid" == *'"AppleClamshellState" = Yes'* ]] && lid=closed || lid=open
+if [[ "$lid" == closed && "$in_dev" == "MacBook Pro Microphone" ]]; then
+  bad "default input is the MacBook mic but the lid is closed: it records silence (scripts/mic-router.sh --once)"
+else
+  pick=$("$ROOT/scripts/mic-router.sh" --print 2>/dev/null || true)
+  if [[ -n "$pick" && "$in_dev" == "$pick" ]]; then ok "default input: $in_dev (lid $lid)"
+  else warn "default input: ${in_dev:-unknown} (lid $lid); mic-router would pick ${pick:-nothing}"; fi
+fi
+if launchctl print "gui/$(id -u)/local.ian.mic-router" >/dev/null 2>&1; then
+  ok "mic router running (LaunchAgent local.ian.mic-router)"
+else
+  warn "mic router not running (run scripts/install.sh)"
+fi
 ok "default output: ${out_dev:-unknown}"
 if system_profiler SPBluetoothDataType 2>/dev/null | grep -B3 'Product ID: 0x2027' | grep -q 'AirPods'; then
   ok "AirPods Pro 3 (product ID 0x2027) known to Bluetooth"

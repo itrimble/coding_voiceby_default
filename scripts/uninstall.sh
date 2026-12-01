@@ -22,6 +22,8 @@ if [[ -f "$STORE" ]]; then
 fi
 launchctl bootout "gui/$(id -u)/local.ian.handy" 2>/dev/null && echo "  LaunchAgent stopped" || true
 rm -f "$HOME/Library/LaunchAgents/local.ian.handy.plist"
+launchctl bootout "gui/$(id -u)/local.ian.mic-router" 2>/dev/null && echo "  mic router stopped" || true
+rm -f "$HOME/Library/LaunchAgents/local.ian.mic-router.plist"
 # Remove every login item named Handy (Handy's own toggle and ours can both add one).
 while osascript -e 'tell application "System Events" to delete login item "Handy"' >/dev/null 2>&1; do
   echo "  login item removed"
@@ -44,6 +46,7 @@ rmdir "$shared_hf/voice-by-default-backup" 2>/dev/null || true
 
 if [[ "${1:-}" == "--remove-app" ]]; then
   brew uninstall --cask handy
+  brew uninstall switchaudio-osx 2>/dev/null || true
   echo "  Handy removed. Settings and the internal model copy (~2 GB) stay in"
   echo "  ~/Library/Application Support/com.pais.handy; delete that folder to reclaim the space."
 fi

@@ -4,48 +4,48 @@ Talk to your AI harnesses instead of typing: Claude Code, Codex, Grok, Qwen, Ope
 
 ## The one thing to remember
 
-**Hold Left Option, talk, let go.** Your words appear wherever the cursor is.
+**Hold Left Command, talk, let go.** Your words appear wherever the cursor is.
 
 That's it. It works in every app because it is not part of any app. [Handy](https://handy.computer) (free, open source) runs in the menu bar, listens only while you hold the key, transcribes **on this Mac** (nothing goes to the cloud), and pastes the text into whatever has focus.
 
 | Move | What it does |
 |---|---|
-| Hold **Left Option**, talk, release | Record while held, paste on release. The main move. |
-| Tap **Left Option** once | Lock recording on, for long rambles. Tap again to stop and paste. |
+| Hold **Left Command**, talk, release | Record while held, paste on release. The main move. |
+| Tap **Left Command** once | Lock recording on, for long rambles. Tap again to stop and paste. |
 | **Esc** while recording | Throw it away. Nothing is pasted. |
 | **Enter** | You still send. Dictation never presses Enter for you. |
 
-You hear a soft chime in the AirPods when recording starts and stops, so you don't need to look.
+The start/stop chime is off (you turned it off in Handy on 1 Dec 2026). Turn it back on in Handy's window and in `config/handy.json` (`audio_feedback`) if you want to hear when recording starts.
 
 ## Two layers
 
 | Layer | Key | Where it works | Engine |
 |---|---|---|---|
-| **Handy** (system-wide) | hold Left Option | Everything: every CLI, every GUI, every text field | Local model on this Mac (you picked Qwen3-ASR 1.7B during setup) |
+| **Handy** (system-wide) | hold Left Command | Everything: every CLI, every GUI, every text field | Local model on this Mac (you picked Qwen3-ASR 1.7B during setup) |
 | **Claude Code `/voice`** (built in) | hold Space | Inside `claude` only, with a claude.ai login | Anthropic's cloud speech-to-text |
 
 Per harness:
 
 | Harness | Use | Notes |
 |---|---|---|
-| `claude` (Claude Code CLI) | Space *or* Left Option | Space is the built-in one. It is enabled in `~/.claude/settings.json`; `/voice` toggles it. |
-| `claude-lab`, `codex-lab`, other lab launchers | Left Option | `/voice` needs a claude.ai login, so lab sessions rely on Handy. |
-| `codex` | Left Option | Codex's own voice key starts a spoken *conversation*, not dictation. Use Handy. |
-| `grok`, `qwen`, `opencode` | Left Option | No built-in dictation. |
-| Claude.app, ChatGPT.app, Cursor | Left Option | Works in any text box they show. |
-| iTerm, Warp | Left Option | Handy pastes through the clipboard; check once in each terminal (drill step 2). |
+| `claude` (Claude Code CLI) | Space *or* Left Command | Space is the built-in one. It is enabled in `~/.claude/settings.json`; `/voice` toggles it. |
+| `claude-lab`, `codex-lab`, other lab launchers | Left Command | `/voice` needs a claude.ai login, so lab sessions rely on Handy. |
+| `codex` | Left Command | Codex's own voice key starts a spoken *conversation*, not dictation. Use Handy. |
+| `grok`, `qwen`, `opencode` | Left Command | No built-in dictation. |
+| Claude.app, ChatGPT.app, Cursor | Left Command | Works in any text box they show. |
+| iTerm, Warp | Left Command | Handy pastes through the clipboard; check once in each terminal (drill step 2). |
 
-Why Left Option and not the usual Option+Space: ChatGPT.app already owns Option+Space on this Mac (its launcher). Left Option on its own types nothing, so holding it can't leave junk in your prompt.
+The key was Left Option at first (ChatGPT.app owns Option+Space on this Mac). On 1 Dec 2026 you switched it to Left Command in Handy's window, so the repo follows. Command on its own types nothing, so holding it can't leave junk in your prompt. The catch is under *Left Command and shortcuts* below.
 
 ## A five-minute drill
 
 Do this once and it sticks.
 
 1. Open a terminal and start `claude`. Click into the prompt.
-2. Hold Left Option, say "list the files in this folder and tell me which one is biggest", release. Read the text. Press Enter.
+2. Hold Left Command, say "list the files in this folder and tell me which one is biggest", release. Read the text. Press Enter.
 3. Hold **Space** (Claude's own voice), say the same thing, release. Compare the two transcripts. Use whichever reads better for you. Handy stays on this Mac; Claude's runs in Anthropic's cloud.
-4. Tap Left Option (don't hold it). Talk for 30 seconds about something you want built. Tap again. This is how you write a long brief.
-5. Hold Left Option, say something, then press **Esc** before releasing. Nothing gets pasted. That's your undo.
+4. Tap Left Command (don't hold it). Talk for 30 seconds about something you want built. Tap again. This is how you write a long brief.
+5. Hold Left Command, say something, then press **Esc** before releasing. Nothing gets pasted. That's your undo.
 6. Open Claude.app or ChatGPT.app and repeat step 2. Same key, same result.
 
 ## How to talk to an agent
@@ -61,8 +61,8 @@ Do this once and it sticks.
 
 **Set by this repo:**
 - **Handy's AirPods mode is switched on.** Handy describes it as: if another Apple device is playing through the AirPods, move them to this Mac while recording so the mic doesn't hand you silence. Handy labels it *experimental*, and I haven't tested it with the iPhone holding the AirPods.
-- **Start/stop chime in the AirPods** at 60% volume.
-- **Mic = system default**, which is the AirPods whenever they're connected.
+- **Start/stop chime:** off, your choice (volume 60% if you turn it on).
+- **Mic = system default**, kept on the AirPods whenever they're connected by the mic helper (see *Which microphone* below).
 
 **Measured on this Mac on 30 Nov 2026** with `scripts/mic-check.sh`:
 
@@ -76,7 +76,7 @@ Do this once and it sticks.
 
 That's Bluetooth headset mode: while the AirPods mic is live, playback drops to call quality. For dictation it doesn't matter, but if music sounds muddy for a few seconds after you dictate, this is why. It's also why "always-on microphone" stays **off** here, because it would keep your AirPods in call quality all day.
 
-**If you want full-quality audio all the time,** dictate into a different mic and keep the AirPods for listening. In Handy's settings choose another microphone (a USB mic, or the MacBook's own if the lid is open). Compare first:
+**If you want full-quality audio all the time,** dictate into a different mic and keep the AirPods for listening. Leave Handy on *Default* (a named mic there bypasses the helper) and change the order in `config/mics.conf` instead, for example set `HEADSET_MATCH` to a name that never matches. Compare mics first:
 ```bash
 scripts/mic-check.sh --list                 # input devices
 scripts/mic-check.sh "AirPods Pro" --play   # 5 s test, plays it back
@@ -88,6 +88,26 @@ scripts/mic-check.sh "USB Audio" --play
 - **Microphone: Automatically Switch AirPods** (the default) is right if you wear both. If you often wear one bud, pick that side.
 
 Not done: the AirPods stem press stays as play/pause. Turning it into a talk button would hijack media control everywhere, and Handy's hold-a-key flow is more reliable.
+
+## Which microphone, and the closed-lid trap
+
+Handy records from the Mac's default input. A small background helper, `scripts/mic-router.sh` (LaunchAgent `local.ian.mic-router`), keeps that set to the best mic you have:
+
+1. **AirPods**, whenever they're connected to this Mac.
+2. Otherwise the **MacBook's own mic**, if the lid is open.
+3. Otherwise **USB Audio**, the lid-closed mic (change it in `config/mics.conf`).
+
+It switches only when something changes (AirPods connect or disconnect, the lid opens or closes), so a mic you pick by hand stays put until then. The one exception: if the built-in mic ends up selected with the lid closed, the helper swaps it out within about 3 seconds.
+
+**Why the lid matters:** a closed MacBook cuts its built-in mic in hardware. On 1 Dec 2026, with the lid closed, it measured −91 dB, which is exact digital silence, and Handy's log had 26 recordings that came back as "digital silence; nothing was transcribed". The 10 of those I matched to a mic were all the built-in one (the rest rotated out of the log before I could check). The USB Audio input measured live room sound. It's a USB device that reports itself only as "Generic USB Audio" and is also your current speaker output, so it's probably a headset or speakerphone. I haven't tested real speech through it. So with the lid closed, "use the internal mic" can't work. The helper uses USB Audio instead.
+
+Why not Handy's own settings: if you name a mic in Handy and it goes missing (AirPods back in the case), Handy forgets the choice and resets to Default. And its "clamshell microphone" setting wins over connected AirPods whenever the lid is closed. Both are visible in Handy's source (`src-tauri/src/managers/audio.rs`, v0.10.2).
+
+```bash
+scripts/mic-router.sh --print   # what it would pick right now
+scripts/mic-router.sh --once    # switch to it now
+tail ~/Library/Logs/voice-by-default/mic-router.log   # every switch it made
+```
 
 ## Speed: why it was slow, and what fixed it
 
@@ -109,13 +129,17 @@ Not done: the AirPods stem press stays as play/pause. Turning it into a talk but
 
 Edge case: if the external drive is unplugged *and* you open Handy from Finder, it can't find the model folder. The LaunchAgent route (login, or `launchctl kickstart -k gui/$(id -u)/local.ian.handy`) still works without the drive.
 
+**1 Dec 2026, "slow again":** the model wasn't the problem (`scripts/speed-test.sh`: 0.45 s load, 0.32 s per dictation). Two other things were.
+- **Silence.** The lid was closed, so every recording from the built-in mic was empty. The overlay sat there and nothing came out. Fixed by the mic helper above.
+- **Two hangs in "mute while recording".** You turned on Handy's *Mute while recording* that day. Handy mutes by running `osascript` with no time limit, while holding the lock that stopping a recording needs (Handy's source, `apply_mute`). Once that call took about 77 seconds to return, so your stop press waited 74 s. An earlier stop that same minute never finished before Handy was restarted; I think it was the same hang, but the log can't prove it. The other 56 mutes that day were instant. If the overlay ever sticks on "transcribing" again, turn that setting off in Handy. I left it on because it's your choice.
+
 **Check it yourself any time:** `scripts/speed-test.sh` speaks a test sentence, runs it through Handy's own headless benchmark, and prints load, first-pass and warm times plus the transcript. It doesn't use the mic, doesn't paste anything, and leaves the running app alone.
 
 ## Make it smarter
 
 **Custom words.** `config/handy.json` has a list (Claude, Codex, Tuist, Tailscale, Strix, and so on) that Handy nudges near-misses toward. Add the names you keep saying, then run `scripts/install.sh` again. Keep the list short: every entry is a word that a near-miss can be "corrected" into.
 
-**Left Option and word-jumps.** You chose Left Option during Handy's setup, so it's kept. Handy fires the moment Left Option goes down, so Left Option + arrow (word jump) may also start a recording, and a quick tap locks one on. If that happens, press Esc to discard it, use **Right** Option for word jumps, or switch the talk key to `option_right`. Not tested by me.
+**Left Command and shortcuts.** Handy reacts the moment Left Command goes down, and any press shorter than 300 ms counts as a *tap*, which locks recording on. Handy's log on 1 Dec 2026 shows at least five taps of 70–111 ms locking recordings on, which then ran for 3–23 seconds before the next press stopped them. Those were probably Command shortcuts or stray taps. If the recording overlay appears when you didn't mean it to, press Esc. If it keeps happening, either use **Right** Command for shortcuts, or set `shortcut_activation` to `push_to_talk` in `config/handy.json` (hold only, no tap-lock) and re-run the installer.
 
 **Change the key.** Edit `bindings.transcribe.current_binding` in `config/handy.json` (for example `"fn"` for the Globe key, which works because your Magic Keyboard is Apple's) and re-run the installer. Or set it in Handy's settings window.
 
@@ -128,6 +152,7 @@ scripts/install.sh --dry-run   # show what would change
 scripts/install.sh             # apply: Handy settings, model on SSD, LaunchAgent, Claude Code voice
 scripts/doctor.sh              # read-only health check
 scripts/speed-test.sh          # how fast is transcription right now?
+scripts/mic-router.sh --print  # which mic the Mac should be using now
 scripts/uninstall.sh           # voice off, LaunchAgent removed (add --remove-app to delete Handy)
 ```
 
@@ -141,15 +166,18 @@ Permissions you grant by hand (System Settings > Privacy & Security):
 
 | Symptom | Fix |
 |---|---|
-| Nothing happens on Left Option | `scripts/doctor.sh`. Is Handy running (menu bar icon)? Accessibility granted? (Password fields turn on secure input, which blocks key-combo shortcuts; Handy's log says a modifier-only key like Left Option is not affected.) |
+| Nothing happens on Left Command | `scripts/doctor.sh`. Is Handy running (menu bar icon)? Accessibility granted? (Password fields turn on secure input, which blocks key-combo shortcuts; Handy's log says a modifier-only key like Left Command is not affected.) |
 | Text is transcribed but not pasted | Accessibility for Handy. Handy keeps a history, so open it from the menu bar and copy from there. |
+| Overlay shows, nothing comes out | Usually silence: lid closed with the built-in mic selected. `scripts/doctor.sh` flags it; `scripts/mic-router.sh --once` fixes it. |
 | Silence or garbage | `scripts/mic-check.sh`. Check that the default input is really the AirPods, not a virtual device (this Mac has BlackHole, Zoom and iMobie devices). |
 | AirPods went to the iPhone | Set "Connect to This Mac" (above). AirPods mode should recover a mid-recording grab. |
-| `/voice` says it needs a claude.ai account | You're in an API-key or lab session. Use Left Option. |
+| `/voice` says it needs a claude.ai account | You're in an API-key or lab session. Use Left Command. |
 | Space types spaces in Claude Code | Voice is off there. Run `/voice hold`. |
 
 ## Not verified yet
 
-Verified: the slow first dictation was traced and fixed (see Speed, with measurements); the settings were applied and Handy registered Left Option (its log shows `Modifiers(OPT_LEFT), key: None`); Handy's log shows 6 successful pastes from your onboarding test; `scripts/uninstall.sh` and then `scripts/install.sh` were both run for real and `scripts/doctor.sh` passed after each; doctor exits 1 against a deliberately broken settings file; the AirPods sample rates above were measured; the merge helper has 7 passing tests (`python3 -m unittest discover tests`).
+Verified on 1 Dec 2026: the closed-lid built-in mic records exact silence (−91 dB) and USB Audio records live sound; after the fix, Handy opened USB Audio for a test recording (cancelled, so nothing was pasted); the helper put USB Audio back 3 s after the built-in mic was selected by hand, and left a hand-picked USB Advanced Audio Device alone; doctor passes with 0 warnings. The AirPods and lid-open choices are covered by `tests/test_mic_router.sh` with a fake device list, but not on real hardware: the AirPods weren't connected and the lid stayed closed. The Handy test recording was cancelled before Handy judges silence, so speech through USB Audio is untested. `scripts/uninstall.sh` then `scripts/install.sh` were run again for real: the helper was removed, then reinstalled, and doctor passed with 0 warnings.
 
-Not verified by me, because it needs your voice and hands: how accurate the transcription is in real use, whether Left Option paste works in every app listed, how AirPods mode behaves when the iPhone is holding the AirPods, and how Claude Code's Space-to-talk behaves in iTerm and Warp. The drill above checks all of it in five minutes.
+Verified earlier: the slow first dictation was traced and fixed (see Speed, with measurements); the settings were applied and Handy registered the key (Left Option then, `Modifiers(OPT_LEFT)`; Left Command now, `Modifiers(CMD_LEFT)`); Handy's log shows 6 successful pastes from your onboarding test; `scripts/uninstall.sh` and then `scripts/install.sh` were both run for real and `scripts/doctor.sh` passed after each; doctor exits 1 against a deliberately broken settings file; the AirPods sample rates above were measured; the merge helper has 7 passing tests (`python3 -m unittest discover tests`) and the mic helper 6 (`bash tests/test_mic_router.sh`).
+
+Not verified by me, because it needs your voice and hands: how accurate the transcription is in real use, whether Left Command paste works in every app listed, how AirPods mode behaves when the iPhone is holding the AirPods, and how Claude Code's Space-to-talk behaves in iTerm and Warp. The drill above checks all of it in five minutes.

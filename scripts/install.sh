@@ -19,6 +19,9 @@ CLAUDE_SETTINGS="$HOME/.claude/settings.json"
 HANDY_HF="$HOME/Library/Application Support/com.pais.handy/hf"
 AGENT_LABEL="local.ian.handy"
 AGENT_PLIST="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+MIC_LABEL="local.ian.mic-router"
+MIC_PLIST="$HOME/Library/LaunchAgents/$MIC_LABEL.plist"
+MIC_LOG="$HOME/Library/Logs/voice-by-default/mic-router.log"
 
 DRY=""; DO_CLAUDE=1; DO_HANDY=1
 for arg in "$@"; do
@@ -125,6 +128,40 @@ PLIST
     launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST"
     echo "  Handy started by LaunchAgent $AGENT_LABEL (HF_HOME on internal SSD)."
   fi
+
+  # 4. Mic routing: AirPods > MacBook mic (lid open) > lid-closed mic, as the
+  #    system default input that Handy records from. See config/mics.conf.
+  say "Mic routing (AirPods, else the MacBook mic, else the lid-closed mic)"
+  if ! command -v SwitchAudioSource >/dev/null 2>&1; then
+    [[ -n "$DRY" ]] && echo "  would run: brew install switchaudio-osx" || brew install switchaudio-osx
+  fi
+  if [[ -n "$DRY" ]]; then
+    echo "  would install LaunchAgent $MIC_PLIST running scripts/mic-router.sh"
+    command -v SwitchAudioSource >/dev/null 2>&1 && echo "  it would pick now: $("$ROOT/scripts/mic-router.sh" --print 2>&1)"
+  else
+    launchctl bootout "gui/$(id -u)/$MIC_LABEL" 2>/dev/null || true
+    mkdir -p "$(dirname "$MIC_LOG")"
+    cat > "$MIC_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$MIC_LABEL</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/bash</string><string>$ROOT/scripts/mic-router.sh</string>
+  </array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(dirname "$(command -v SwitchAudioSource)"):/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>$MIC_LOG</string>
+  <key>StandardErrorPath</key><string>$MIC_LOG</string>
+</dict></plist>
+PLIST
+    plutil -lint -s "$MIC_PLIST"
+    launchctl bootstrap "gui/$(id -u)" "$MIC_PLIST"
+    echo "  LaunchAgent $MIC_LABEL running; it picks: $("$ROOT/scripts/mic-router.sh" --print 2>&1)"
+  fi
 fi
 
 if (( DO_CLAUDE )); then
@@ -142,6 +179,6 @@ say "Next"
 cat <<EOF
   1. Grant Handy Microphone + Accessibility in System Settings > Privacy & Security if it asked.
   2. Run: $ROOT/scripts/doctor.sh
-  3. Hold Left Option, say "testing one two three", let go. Text lands where your cursor is.
+  3. Hold Left Command, say "testing one two three", let go. Text lands where your cursor is.
   Backups of anything changed: $BACKUPS
 EOF
