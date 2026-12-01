@@ -55,12 +55,20 @@ if launchctl print "gui/$(id -u)/local.ian.handy" >/dev/null 2>&1; then
 else
   warn "LaunchAgent local.ian.handy not loaded (run scripts/install.sh)"
 fi
+# Whichever HF_HOME the running Handy has, its model must resolve to the SSD.
 pid=$(pgrep -x handy | head -1)
-if [[ -n "$pid" ]]; then
-  if ps eww -p "$pid" | grep -qF "HF_HOME=$HANDY_HF"; then
-    ok "models load from the internal SSD"
+model=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["settings"].get("selected_model",""))' "$HANDY_STORE" 2>/dev/null || true)
+if [[ -n "$pid" && "$model" == */*/* ]]; then
+  proc_hf=$(python3 "$ROOT/scripts/lib/procenv.py" "$pid" HF_HOME || true)
+  proc_hf="${proc_hf:-$(launchctl getenv HF_HOME 2>/dev/null || echo "$HOME/.cache/huggingface")}"
+  repo_dir="models--$(cut -d/ -f1-2 <<<"$model" | sed 's#/#--#')"
+  real=$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$proc_hf/hub/$repo_dir")
+  if [[ ! -d "$real" ]]; then
+    warn "model folder not found at $proc_hf/hub/$repo_dir (Handy may re-download it)"
+  elif [[ "$real" == /Volumes/* ]]; then
+    warn "model loads from an external drive ($real); run scripts/install.sh"
   else
-    warn "Handy was started another way, so models may load from the USB drive (slow first dictation). Fix: launchctl kickstart -k gui/$(id -u)/local.ian.handy"
+    ok "model loads from the internal SSD, however Handy was started"
   fi
 fi
 

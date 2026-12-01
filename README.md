@@ -105,11 +105,9 @@ Not done: the AirPods stem press stays as play/pause. Turning it into a talk but
 
 **Fix:** Handy now keeps its own copy of the model on the internal SSD (`~/Library/Application Support/com.pais.handy/hf`, 2.2 GB) and starts at login from the LaunchAgent `local.ian.handy`, which gives it its own `HF_HOME`. Everything else on the Mac still uses the external cache. Bonus: dictation no longer needs the external drive plugged in. Your "Unload model: Never" setting keeps the model in memory too.
 
-**One thing to avoid:** if you quit Handy and reopen it from Finder or Spotlight, it starts with the shared `HF_HOME` and models load from the USB drive again. Restart it the right way with:
-```bash
-launchctl kickstart -k gui/$(id -u)/local.ian.handy
-```
-`scripts/doctor.sh` warns you when Handy was started the other way.
+**It doesn't matter how Handy starts.** At login the LaunchAgent starts it with its own `HF_HOME`. If you quit it and reopen it from Finder, Spotlight or the Dock, it gets the shared `HF_HOME` on the external drive, but this model's folder there is now a symlink to the SSD copy, so it reads the SSD either way. (Checked: started that way, Handy had the SSD file open, and the first pass took 1.8 s.) The drive's original copy was moved, not deleted, to `voice-by-default-backup/` in your Hugging Face folder. Delete that folder to get the 2 GB back, or leave it; `scripts/uninstall.sh` puts it back.
+
+Edge case: if the external drive is unplugged *and* you open Handy from Finder, it can't find the model folder. The LaunchAgent route (login, or `launchctl kickstart -k gui/$(id -u)/local.ian.handy`) still works without the drive.
 
 **Check it yourself any time:** `scripts/speed-test.sh` speaks a test sentence, runs it through Handy's own headless benchmark, and prints load, first-pass and warm times plus the transcript. It doesn't use the mic, doesn't paste anything, and leaves the running app alone.
 

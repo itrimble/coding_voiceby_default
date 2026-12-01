@@ -27,6 +27,21 @@ while osascript -e 'tell application "System Events" to delete login item "Handy
   echo "  login item removed"
 done
 
+echo "== Shared Hugging Face cache: undo SSD symlinks"
+shared_hf="$(launchctl getenv HF_HOME 2>/dev/null || true)"; shared_hf="${shared_hf:-$HOME/.cache/huggingface}"
+handy_hf="$HOME/Library/Application Support/com.pais.handy/hf"
+for link in "$shared_hf"/hub/models--*; do
+  [[ -L "$link" && "$(readlink "$link")" == "$handy_hf/"* ]] || continue
+  name=$(basename "$link"); rm "$link"
+  if [[ -d "$shared_hf/voice-by-default-backup/$name" ]]; then
+    mv "$shared_hf/voice-by-default-backup/$name" "$shared_hf/hub/"
+    echo "  restored $name from the drive's backup"
+  else
+    cp -a "$handy_hf/hub/$name" "$shared_hf/hub/" && echo "  copied $name back from the SSD"
+  fi
+done
+rmdir "$shared_hf/voice-by-default-backup" 2>/dev/null || true
+
 if [[ "${1:-}" == "--remove-app" ]]; then
   brew uninstall --cask handy
   echo "  Handy removed. Settings and the internal model copy (~2 GB) stay in"

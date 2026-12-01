@@ -67,6 +67,28 @@ if (( DO_HANDY )); then
     echo "  Model on internal SSD: ${repo_dir}"
   fi
 
+  # 1b. Point the shared cache's entry at the SSD copy, so Handy reads the SSD
+  #     however it's launched (Finder and Spotlight use the shared HF_HOME).
+  #     The original folder is moved aside, never deleted.
+  shared_dir="$shared_hf/hub/$repo_dir"; ssd_dir="$HANDY_HF/hub/$repo_dir"
+  stash="$shared_hf/voice-by-default-backup"
+  if [[ "$model" == */*/* && -d "$ssd_dir" && -d "$shared_hf/hub" ]]; then
+    if [[ -L "$shared_dir" && "$(readlink "$shared_dir")" == "$ssd_dir" ]]; then
+      echo "  Shared cache entry already points at the SSD copy"
+    elif [[ -n "$DRY" ]]; then
+      echo "  would move $shared_dir to $stash/ and symlink it to the SSD copy"
+    else
+      if [[ -e "$shared_dir" || -L "$shared_dir" ]]; then
+        mkdir -p "$stash"
+        [[ -e "$stash/$repo_dir" ]] && { echo "  $stash/$repo_dir already exists; resolve it by hand." >&2; exit 1; }
+        mv "$shared_dir" "$stash/"
+        echo "  Moved the drive's copy aside: $stash/$repo_dir"
+      fi
+      ln -s "$ssd_dir" "$shared_dir"
+      echo "  Shared cache entry now points at the SSD copy (any launch method is fast)"
+    fi
+  fi
+
   if [[ -n "$DRY" ]]; then
     $MERGE "$HANDY_STORE" "$ROOT/config/handy.json" --under settings --dry-run
     echo "  would install LaunchAgent $AGENT_PLIST (HF_HOME=$HANDY_HF) and remove Handy login items"
