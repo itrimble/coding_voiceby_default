@@ -14,6 +14,7 @@ Standard library only. Shared by every harness adapter on macOS and Linux.
   an SSH reverse forward), text is sent to the Mac you are sitting at instead.
 """
 import hashlib
+import hmac
 import socket
 import json
 import os
@@ -253,22 +254,47 @@ def relay_wanted(cfg, env=None):
     return relay.get("when", "always") == "always" or bool(env.get("SSH_CONNECTION"))
 
 
+def relay_mac(token, label, data=b""):
+    """HMAC-SHA256 that proves knowledge of the shared token without sending it."""
+    return hmac.new(token.encode(), label.encode() + data, hashlib.sha256).hexdigest()
+
+
+def _post(url, data, headers, timeout=2):
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **headers},
+                                 method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.status, resp.read(4096)
+
+
 def relay_send(route, body, cfg=None):
-    """POST to the relay if one is configured. Returns True when the relay accepted it."""
+    """POST to the relay if one is configured. Returns True when the relay accepted it.
+
+    The token never goes over the wire. Whatever listens on the forwarded port must first
+    prove it knows the token (HMAC of our nonce); only then is the request sent, signed
+    with an HMAC over the relay's one-time nonce, the route and the body. A process that
+    grabbed the port on the box while no voice login was open learns nothing: no token,
+    no summary text."""
     cfg = cfg or load_config()
     if not relay_wanted(cfg):
         return False
-    url = cfg["relay"]["url"]
-    req = urllib.request.Request(
-        url.rstrip("/") + route,
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "X-Voice-Token": _relay_token()},
-        method="POST",
-    )
+    token = _relay_token()
+    if not token:
+        return False
+    base = cfg["relay"]["url"].rstrip("/")
+    ours = os.urandom(16).hex()
     try:
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            return resp.status == 200
-    except (urllib.error.URLError, OSError):
+        status, raw = _post(base + "/hello", json.dumps({"nonce": ours}).encode(), {})
+        hello = json.loads(raw or b"{}")
+        theirs = str(hello.get("nonce", ""))
+        if status != 200 or not theirs or not hmac.compare_digest(
+                str(hello.get("proof", "")), relay_mac(token, f"server|{ours}")):
+            log(f"relay on {base} could not prove it holds the token; nothing sent")
+            return False
+        data = json.dumps(body).encode()
+        status, _ = _post(base + route, data, {
+            "X-Voice-Nonce": theirs, "X-Voice-Auth": relay_mac(token, f"client|{theirs}|{route}|", data)})
+        return status == 200
+    except (urllib.error.URLError, OSError, ValueError, AttributeError):
         return False
 
 
@@ -299,11 +325,16 @@ def player_command(path, volume):
 
 
 def fallback_command(text):
-    """Used only when the Kokoro server is not reachable, so you still hear something."""
+    """Used only when the Kokoro server is not reachable, so you still hear something.
+
+    Leading dashes are removed so text can never be read as an option ("-o file")."""
+    text = text.lstrip("-\u2013\u2014 \t\n")
+    if not text:
+        return None
     if sys.platform == "darwin":
         return ["say", text]
     if shutil.which("espeak-ng"):
-        return ["espeak-ng", text]
+        return ["espeak-ng", "--", text]
     return None
 
 
