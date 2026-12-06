@@ -4,9 +4,9 @@ Status: draft only. Checked locally for the 280-character limit and the takeaway
 
 Takeaway: "If you add an SSH forward to a host that uses connection sharing, the forward lives as long as the master does." It appears verbatim in post 4.
 
-Images: `narrator-log-harness-test-timings-2026-12-05.png` (post 2) and `narrator-log-relay-must-stay-silent-2026-12-05.png` (post 3), both in the blog draft's assets. They are filtered views of the narrator log, captured 5 Dec 2026 at 19:39, title bars cropped off.
+Images: `narrator-log-project-labels-and-queue-2026-12-06.png` (post 2, captured 6 Dec 2026 at 14:28) and `narrator-log-relay-must-stay-silent-2026-12-05.png` (post 3, captured 5 Dec 2026 at 19:39), both in the blog draft's assets. They are filtered views of the narrator log, title bars cropped off.
 
-Post lengths: 239, 234, 213, 272, 254 characters; link reply 159.
+Post lengths: 242, 253, 213, 272, 257 characters; link reply 175.
 
 ```json
 {
@@ -14,17 +14,17 @@ Post lengths: 239, 234, 213, 272, 254 characters; link reply 159.
   "lane": "ai-local-models",
   "takeaway": "If you add an SSH forward to a host that uses connection sharing, the forward lives as long as the master does.",
   "blog_url": "https://blog.remnantsecurity.com/coding-agents-local-voice/2026-12-05/",
-  "link_reply": "The full write-up, with every timing, the OpenCode race bug and what still doesn't work: https://blog.remnantsecurity.com/coding-agents-local-voice/2026-12-05/",
+  "link_reply": "The full write-up, with every timing, why Claude Code never spoke at first, and what still doesn't work: https://blog.remnantsecurity.com/coding-agents-local-voice/2026-12-05/",
   "posts": [
     {
-      "text": "My coding agents now read me a one- or two-sentence summary out loud when they finish a task. The voice runs entirely on my MacBook, warm in under a second. Most of the work wasn't the talking. It was teaching the thing when to stay quiet."
+      "text": "My coding agents now tell me out loud what they finished, which project it was and what they need from me. The voice runs on my own machines, no cloud service. Most of the work wasn't the talking. It was teaching the thing when to stay quiet."
     },
     {
-      "text": "Five of my eight agents have spoken in tests so far. Short test sentences started playing 0.38 to 0.75 s after the turn ended. Scripted and background runs stay silent on purpose, and typing my next prompt cuts the voice off mid-word.",
+      "text": "In the first 18 hours it read me 109 real summaries, typically starting about a second after it had the words. Each one opens with the project name, because out loud you can't see which window is talking. If two agents finish together, the second waits.",
       "media": [
         {
-          "path": "/Users/ian/projects/coding_voiceby_default/content/blog/2026-12-05-coding-agents-local-voice/assets/narrator-log-harness-test-timings-2026-12-05.png",
-          "alt": "Terminal showing narrator log lines, one per agent test sentence, each with the seconds from text to sound, mostly under 0.8 s."
+          "path": "/Users/ian/projects/coding_voiceby_default/content/blog/2026-12-05-coding-agents-local-voice/assets/narrator-log-project-labels-and-queue-2026-12-06.png",
+          "alt": "Terminal showing three spoken summaries from the narrator log, each starting with its project name; one waited 13.2 seconds in the queue."
         }
       ]
     },
@@ -41,7 +41,7 @@ Post lengths: 239, 234, 213, 272, 254 characters; link reply 159.
       "text": "Cause: my SSH config shares connections (ControlMaster auto, ControlPersist 10m). The voice alias matched, so its forward rode a master that outlived my logout. If you add an SSH forward to a host that uses connection sharing, the forward lives as long as the master does."
     },
     {
-      "text": "Fix: ControlMaster no on the voice aliases, placed above the shared stanza, since ssh uses the first value it finds. Still open: Codex hooks, a logged-out Kimi, and Pi. Two-way voice works now, after three failed tests traced to an AirPods volume slider."
+      "text": "Fix: ControlMaster no on the voice aliases, placed above the shared stanza, since ssh uses the first value it finds. Then a security review found four more holes in the same relay, including one in my fix for the first three. All four are closed and tested."
     }
   ]
 }
