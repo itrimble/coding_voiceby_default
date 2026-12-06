@@ -1,0 +1,32 @@
+# ~/.voice-stack/config.toml — settings for the local voice layer.
+# Edit and save; the next summary uses the new values (no restart needed,
+# except [voice] model/server, which the background server also reads).
+
+[voice]
+# Kokoro voices: af_heart (default), af_bella, af_nicole, am_michael, am_fenrir,
+# bf_emma, bm_george, ... List them all with: voice voices   Hear one: voice try bf_emma
+voice = "af_heart"
+speed = 1.0          # 0.8 slower ... 1.3 faster
+volume = 0.8         # 0.0 silent ... 1.0 full (afplay can go above 1.0, it distorts)
+lang_code = "a"      # first letter of the voice: a = American, b = British, ...
+model = "mlx-community/Kokoro-82M-bf16"
+server = "http://127.0.0.1:18761"
+
+[narration]
+muted = false            # true = never speak. Quicker: `voice off` / `voice on`, or /voice-off in Claude
+speak_headless = false   # true = also speak for scripted runs (claude -p, codex exec, cron jobs)
+dedupe_seconds = 10      # the same summary twice within this window is spoken once
+
+[stt]
+# Speech-to-text for two-way voice (VoiceMode). Runs in the same local server as
+# the voice. VoiceMode reads its own copy in ~/.voicemode/voicemode.env
+# (VOICEMODE_STT_BASE_URLS / VOICEMODE_STT_MODELS); see README "Two-way voice".
+engine = "parakeet"
+model = "mlx-community/parakeet-tdt-0.6b-v3"
+# whisper.cpp is installed but switched off: its server listens on every network
+# interface, not just this Mac.
+
+[relay]
+# Only on Linux boxes you SSH into: where to send speech so it plays on your Mac.
+url = ""
+listen_port = 18762

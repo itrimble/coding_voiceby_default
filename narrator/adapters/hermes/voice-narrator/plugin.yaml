@@ -1,0 +1,6 @@
+name: voice-narrator
+version: "1.0"
+description: Speaks a short plain-English summary of each finished turn with the local Kokoro voice (~/.voice-stack).
+provides_hooks:
+  - post_llm_call
+  - pre_llm_call
