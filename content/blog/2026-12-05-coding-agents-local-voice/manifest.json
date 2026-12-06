@@ -7,12 +7,14 @@
   "post": "post.md",
   "assets": [
     "voice-voices-kokoro-54-voices-2026-12-05.png",
+    "narrator-log-project-labels-and-queue-2026-12-06.png",
     "narrator-log-harness-test-timings-2026-12-05.png",
     "narrator-log-relay-must-stay-silent-2026-12-05.png",
     "voicemode-two-way-exchange-2026-12-05.png",
-    "voice-two-way-exchange-2026-12-05.m4a"
+    "voice-two-way-exchange-2026-12-05.m4a",
+    "relay-security-tests-2026-12-06.png"
   ],
   "blog_check": "PASS",
-  "generated_at": "2026-12-06T01:42:48Z",
+  "generated_at": "2026-12-06T20:30:25Z",
   "backend": "claude"
 }
