@@ -40,8 +40,19 @@ class ClaudeTerminalTests(unittest.TestCase):
     def test_remote_control_window_counts_as_live(self):
         self.assertTrue(self.check(("claude", ["--remote-control"], "ttys005")))
 
-    def test_background_processes_do_not(self):
-        self.assertFalse(self.check(("claude", ["bg-spare", "--bg-spare", "x.sock"], "ttys016")))
+    def test_background_agent_counts_as_live_with_or_without_a_terminal(self):
+        for tty in ("ttys016", "??"):
+            self.assertTrue(self.check(("claude", ["bg-spare", "--bg-spare", "x.sock"], tty)), tty)
+
+    def test_scripted_claude_inside_a_background_agent_stays_quiet(self):
+        with mock.patch.object(voice, "has_terminal", return_value=False), \
+                mock.patch.object(voice, "harness_process", return_value=("claude", ["bg-spare"], "ttys016")):
+            why = voice.interactive_reason({}, player.load_config(), {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}, None,
+                                           "claude", ("claude", ["bg-spare"]))
+        self.assertIn("headless", why)
+
+    def test_helper_processes_do_not(self):
+        self.assertFalse(self.check(("claude", ["bg-pty-host", "--bg-pty-host", "x.sock"], "ttys016")))
         self.assertFalse(self.check(("claude", ["daemon", "run"], "??")))
         self.assertFalse(self.check(("claude", [], "??")))
         self.assertFalse(self.check((None, [], "")))
@@ -52,7 +63,7 @@ class ClaudeTerminalTests(unittest.TestCase):
                 mock.patch.object(voice, "harness_process", return_value=("claude", ["--remote-control"], "ttys012")):
             self.assertEqual(voice.interactive_reason({}, cfg, {}, None, "claude", ("claude", [])), "")
         with mock.patch.object(voice, "has_terminal", return_value=False), \
-                mock.patch.object(voice, "harness_process", return_value=("claude", ["bg-spare"], "ttys016")):
+                mock.patch.object(voice, "harness_process", return_value=("claude", ["bg-pty-host"], "ttys016")):
             self.assertIn("no terminal", voice.interactive_reason({}, cfg, {}, None, "claude", ("claude", [])))
 
 

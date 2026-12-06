@@ -83,8 +83,8 @@ HEADLESS_ARGS = {
 
 
 _HARNESS = []  # cached walk: [(name, words, tty)]
-# Claude Code's own background processes keep a terminal open but nobody types into them.
-BACKGROUND_WORDS = {"bg-spare", "--bg-spare", "bg-pty-host", "--bg-pty-host", "daemon"}
+# Claude Code's own helper processes: never a session.
+BACKGROUND_WORDS = {"bg-pty-host", "--bg-pty-host", "daemon"}
 
 
 def harness_process(max_depth=8):
@@ -126,11 +126,15 @@ def harness_args():
 
 
 def harness_on_terminal():
-    """True when the harness that ran this hook sits on a terminal you type into.
+    """True when the harness that ran this hook is a session someone is following.
 
     Claude Code runs hooks without a controlling terminal (remote-control sessions in
-    particular), so /dev/tty fails even in a live window; its own process still has one."""
+    particular), so /dev/tty fails even in a live window; its own process still has one.
+    A Claude background agent ("claude bg-spare") speaks too, with or without a terminal
+    (Ian, 6 Dec 2026): an unclaimed spare runs no turns, so it never gets here."""
     name, words, tty = harness_process()
+    if name == "claude" and words[:1] == ["bg-spare"]:
+        return True
     return bool(name) and tty not in NO_TTY and not (set(words[:2]) & BACKGROUND_WORDS)
 
 
