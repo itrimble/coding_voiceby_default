@@ -19,7 +19,7 @@ The voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an 82-mill
 Most of the work is in deciding when to stay quiet. Scripted runs (`claude -p`, `grok -p`, `qwen -p`, `opencode run`, `hermes -z`), sub-agents, code-only replies and anything already said in the last 10 seconds all stay silent. `/voice-off` mutes it in Claude Code, and `voice off` works everywhere else. Every hook call writes one line to a narrator log saying what it did and why, which turned out to be the most useful thing I built all day.
 
 ![Terminal listing of all 54 Kokoro voices grouped by language, with af_heart marked as the one in use](voice-voices-kokoro-54-voices-2026-12-05.png)
-*The `voice voices` command on my MacBook Pro, captured 5 Dec 2026 at 19:39: 54 Kokoro voices in nine languages. The first letter is the accent and the second is female or male; `voice try bf_emma` plays one without changing anything.*
+*The `voice voices` command on my MacBook Pro, captured 5 Dec 2026 at 19:39: 54 Kokoro voices across nine languages and accents. The first letter is the accent and the second is female or male; `voice try bf_emma` plays one without changing anything.*
 
 ## Which window said that?
 
