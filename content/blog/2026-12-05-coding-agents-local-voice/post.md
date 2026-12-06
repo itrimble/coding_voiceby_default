@@ -44,9 +44,9 @@ The fix went in at 20:29, and at 20:30:42 a Claude window working on my [benchma
 
 Sessions that were already open don't know about the `Spoken summary:` rule, and some agents simply forget. My first fallback read out the first two sentences of the reply, which is usually throat-clearing. The bit I needed, "run this and tell me what it says", tends to be at the bottom.
 
-Now a reply without the line goes to Qwen4 35B, the everyday model on my two Linux lab boxes, with orders to write one for me. That does mean the text of the reply leaves the MacBook, though only as far as my own hardware on my own network. It rewrote 47 replies in that same 18-hour window, taking 0.5 to 3.0 seconds with a median of 1.0. If the lab is busy or down, the narrator falls back to the first real sentence plus the last one that asks me for something.
+Now a reply without the line goes to Qwen4 35B, the everyday model on my two Linux lab boxes, with orders to write one for me. That does mean the text of the reply leaves the MacBook, though only over SSH to my own hardware. It rewrote 47 replies in that same 18-hour window, taking 0.5 to 3.0 seconds with a median of 1.0. If the lab is busy or down, the narrator falls back to the first real sentence plus the last one that asks me for something.
 
-I checked eight of those rewrites against what the agent had really written. Six were right. One told me a benchmark tab had finished when it was still running, and another said some update packages were "staged and waiting" when the agent had only said they should be. That's two wrong out of eight, so a rewritten summary is a nudge to go and look, not something to act on. The agent's own line is better, and new sessions write it themselves.
+I checked eight of those rewrites against what the agent had really written, all from one busy Claude project on the first evening. Six were right. One told me a benchmark tab had finished when it was still running, and another said some update packages were "staged and waiting" when the agent had only said they should be. That's two wrong out of eight, so a rewritten summary is a nudge to go and look, not something to act on. The agent's own line is better, and new sessions write it themselves.
 
 ## How fast Kokoro is on an M4 Max
 
