@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "date": "2026-12-05",
+  "project": "coding_voiceby_default",
+  "commit": "",
+  "slug": "coding-agents-local-voice",
+  "post": "post.md",
+  "assets": [
+    "voice-voices-kokoro-54-voices-2026-12-05.png",
+    "narrator-log-harness-test-timings-2026-12-05.png",
+    "narrator-log-relay-must-stay-silent-2026-12-05.png",
+    "voicemode-two-way-exchange-2026-12-05.png",
+    "voice-two-way-exchange-2026-12-05.m4a"
+  ],
+  "blog_check": "PASS",
+  "generated_at": "2026-12-06T01:42:48Z",
+  "backend": "claude"
+}
