@@ -4,7 +4,7 @@ title: "Voice by Default: My Coding Agents Now Talk Back, Locally"
 summary: My coding agents now tell me out loud what they finished, which project it was and what they need from me, in a voice that runs on my own machines.
 format: longform
 category: ai-local-models
-stats: Real summaries spoken = 109 | Typical wait for speech = 1.06 s | Agents that have spoken = 6 of 9 | Unit tests = 103
+stats: Real summaries spoken = 109 | Typical wait for speech = 1.06 s | Agents that have spoken = 6 of 9 | Unit tests = 105
 ---
 My coding assistants now talk to me when they finish a job. Each one says which project it's working on, what it did and whether it needs me, while the full answer stays on screen. The voice runs entirely on machines I own, with no cloud speech service involved. In its first 18 hours of real use it spoke 109 times, but only after I worked out why the assistant I use most hadn't said a word.
 
@@ -16,10 +16,10 @@ I spend a lot of time waiting on agents in other windows, and I'd rather hear "D
 
 The voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an 82-million-parameter speech model under Apache 2.0, running in [MLX-Audio](https://github.com/Blaizzy/mlx-audio) 0.6.9 on the Apple Silicon GPU with the `af_heart` voice. A small server keeps it warm on 127.0.0.1 only, so nothing on my network can reach it. When a turn ends, a hook hands the reply to a shared `voice` command that decides whether to speak.
 
-Most of the work is in deciding when to stay quiet. Scripted runs (`claude -p`, `grok -p`, `qwen -p`, `opencode run`, `hermes -z`), background agents, sub-agents, code-only replies and anything already said in the last 10 seconds all stay silent. `/voice-off` mutes it in Claude Code, and `voice off` works everywhere else. Every hook call writes one line to a narrator log saying what it did and why, which turned out to be the most useful thing I built all day.
+Most of the work is in deciding when to stay quiet. Scripted runs (`claude -p`, `grok -p`, `qwen -p`, `opencode run`, `hermes -z`), sub-agents, code-only replies and anything already said in the last 10 seconds all stay silent. `/voice-off` mutes it in Claude Code, and `voice off` works everywhere else. Every hook call writes one line to a narrator log saying what it did and why, which turned out to be the most useful thing I built all day.
 
 ![Terminal listing of all 54 Kokoro voices grouped by language, with af_heart marked as the one in use](voice-voices-kokoro-54-voices-2026-12-05.png)
-*The `voice voices` command on my MacBook Pro, captured 5 Dec 2026 at 19:39: 54 Kokoro voices in nine languages. The first letter is the accent and the second is female or male; `voice try bf_emma` plays one without changing anything.*
+*The `voice voices` command on my MacBook Pro, captured 5 Dec 2026 at 19:39: 54 Kokoro voices across nine languages and accents. The first letter is the accent and the second is female or male; `voice try bf_emma` plays one without changing anything.*
 
 ## Which window said that?
 
@@ -36,7 +36,7 @@ The second problem was agents interrupting each other. In my first version a new
 
 When I first drafted this post I had to admit that the Claude Code session I'd built all of this in had never spoken. By 20:27 that evening the log held 66 Claude replies marked "no terminal (background job)" and not one real summary out loud. The only Claude lines I'd heard were my own tests.
 
-The narrator decides whether a person is there by asking for the hook's terminal, and Claude Code runs its hooks without one. I went through every open window on the Mac and found the same thing in all five Claude sessions. Now the narrator also looks at the Claude process that launched the hook and asks whether *that* has a terminal. A window I'm sitting at does. Claude's own background agents are excluded by name, so those still keep quiet.
+The narrator decides whether a person is there by asking for the hook's terminal, and Claude Code runs its hooks without one. I went through every open window on the Mac and found the same thing in all five Claude sessions. Now the narrator also looks at the Claude process that launched the hook and asks whether *that* has a terminal. A window I'm sitting at does. I kept Claude's own background agents quiet at first, then changed my mind on the 6th: those are jobs I start and walk away from, which is exactly when I want to be told. That switch is tested, but I haven't heard one speak yet.
 
 The fix went in at 20:29, and at 20:30:42 a Claude window working on my [benchmark lab](/butcher-bay-linux-crash-ai-lab-two-boxes/2026-12-04/) spoke up without being prodded. Between 20:31 and 14:23 the next afternoon, the narrator read me 109 real summaries: 73 from Claude, 21 from Grok, 14 from DeepSeek's harness and one from OpenCode.
 
@@ -134,7 +134,7 @@ My first three live round trips failed. One heard only "A", and two came back "n
 You can hear the exchange below, with one honest asterisk. VoiceMode keeps nothing, so there was no recording to hand you. This clip is a re-creation: the narrator's line is Kokoro, generated by the same local server, and my answer was recorded separately on purpose, through the same AirPods, for this post. Getting it took four takes, because the first came in early, the second caught me unready, and for the third the Mac's sound output was muted. I still don't know how that happened. Nothing I'd installed touches the system volume.
 
 <audio controls preload="metadata">
-  <source src="/assets/2026-12-05/voice-two-way-exchange-2026-12-05.m4a" type="audio/mp4">
+  <source src="/assets/2026-12-06/voice-two-way-exchange-2026-12-05.m4a" type="audio/mp4">
 </audio>
 
 *The narrator (Kokoro, voice af_heart) and my reply, recorded on my MacBook Pro through AirPods Pro on 5 Dec 2026 at 19:52. The two parts were recorded separately, joined with a half-second gap and matched for loudness; 20 seconds.*
@@ -160,7 +160,7 @@ Kimi is logged out. I upgraded it from 2.8.1 to 2.9.0 at the start of the sessio
 
 Pi is unfinished. The extension caught my prompt on strix1, but Pi couldn't reach the lab model during the test (a scripted turn died with ECONNRESET), so no turn ever ended for it to speak. Codex needs me to approve the three voice hooks once with `/hooks`, and I haven't heard it speak yet.
 
-The repo now has 103 unit tests, and they run on both macOS and Linux for every change. One uninstaller pulls every hook, plugin, instruction block and SSH alias back out, and the installers back up what they change.
+The repo now has 105 unit tests, and they run on both macOS and Linux for every change. One uninstaller pulls every hook, plugin, instruction block and SSH alias back out, and the installers back up what they change.
 
 ## Where this leaves tomorrow
 
