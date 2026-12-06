@@ -1,0 +1,35 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]  # the Macs and the Strix boxes
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"  # tomllib needs 3.11+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"  # runs the dsh plugin test
+      - name: Shell scripts parse
+        run: for f in scripts/*.sh tests/*.sh; do bash -n "$f"; done
+      - name: Unit tests (narrator, installers, adapters)
+        env:
+          VOICE_STACK_HOME: ${{ runner.temp }}/voice-stack  # never a real voice stack
+        run: python3 -m unittest discover tests -v
+      - name: Mic router fixture test (macOS tool)
+        if: runner.os == 'macOS'
+        run: bash tests/test_mic_router.sh
