@@ -26,21 +26,39 @@ import { apply } from %(plugin)s
 const handlers = []
 apply({ on: (name, fn) => { if (name === 'session/event') handlers.push(fn) } })
 const emit = (session, type, data) => handlers.forEach((fn) => fn(session, { type, data }))
-const main = { id: 's1', cwd: '/tmp/proj' }
-const child = { id: 's2', parentSession: main }
+// Shapes from dsh 0.2.2-rc.5 (dsh-session types.d.ts): a live Session exposes `id`; cwd and lineage are on `header`.
+const session = (header) => ({ get id() { return header.id }, header })
+const main = session({ id: 's1', cwd: '/tmp/proj', isSeeded: false, delegationDepth: 0 })
+const child = session({ id: 's2', cwd: '/tmp/proj', parentSession: 's1', origin: 'subagent', delegationDepth: 1 })
+const oldFork = session({ id: 's3', cwd: '/tmp/fork', parentSession: 's1', isSeeded: true })
+const typed = (s, text) => emit(s, 'user/message', { content: [{ type: 'text', text }], source: { kind: 'user' } })
 // 1: completed turn with two steps; the last assistant text is spoken
 emit(main, 'turn/start', { turn: 1 })
+typed(main, 'run the tests')
+emit(main, 'user/message', { content: [], source: { kind: 'time-context' } })
 emit(main, 'assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: 'Reading files.' }] } })
 emit(main, 'assistant/message', { turn: 1, step: 2, message: { role: 'assistant', content: 'All done.\nSpoken summary: The tests pass now.' } })
 emit(main, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
 // 2: aborted turn says nothing
 emit(main, 'turn/start', { turn: 2 })
+typed(main, 'again')
 emit(main, 'assistant/message', { turn: 2, step: 1, message: { content: 'Half a thought' }, interrupted: true })
 emit(main, 'turn/end', { turn: 2, reason: { kind: 'aborted', reason: { kind: 'user' } } })
 // 3: a sub-agent session never speaks or hushes
 emit(child, 'turn/start', { turn: 1 })
+typed(child, 'task from the parent agent')
 emit(child, 'assistant/message', { turn: 1, step: 1, message: { content: 'Sub-agent text' } })
 emit(child, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+// 4: the helper reporting in starts a parent turn; nobody typed, so nothing is hushed, but the reply is spoken
+emit(main, 'turn/start', { turn: 3 })
+emit(main, 'user/message', { content: [], source: { kind: 'subagent-settled', form: 'notice' } })
+emit(main, 'assistant/message', { turn: 3, step: 1, message: { content: 'Helper result folded in.' } })
+emit(main, 'turn/end', { turn: 3, reason: { kind: 'completed' } })
+// 5: an ordinary fork may keep parentSession; only origin marks a helper
+emit(oldFork, 'turn/start', { turn: 1 })
+typed(oldFork, 'carry on')
+emit(oldFork, 'assistant/message', { turn: 1, step: 1, message: { content: 'Fork reply.' } })
+emit(oldFork, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
 """
 
 FAKE_VOICE = """#!/bin/sh
@@ -66,23 +84,24 @@ class DshPluginTests(unittest.TestCase):
         calls = []
         for _ in range(50):  # the plugin does not wait for its children
             calls = [p.read_text().strip() for p in sorted((home / "calls").glob("call.??????"))]
-            if len(calls) >= 3:
+            if len(calls) >= 6:
                 break
             time.sleep(0.1)
         time.sleep(0.3)
         return [p.read_text().strip() for p in (home / "calls").glob("call.??????")]
 
-    def test_completed_turn_speaks_last_text_and_others_stay_quiet(self):
+    def test_who_speaks_and_who_hushes(self):
         calls = self.run_driver()
-        stops = [c for c in calls if "--event stop" in c]
-        prompts = [c for c in calls if "--event prompt" in c]
-        self.assertEqual(len(stops), 1, calls)
-        payload = json.loads(stops[0].split("--event stop ", 1)[1])
-        self.assertEqual(payload["text"], "All done.\nSpoken summary: The tests pass now.")
-        self.assertEqual(payload["session_id"], "s1")
-        self.assertEqual(payload["cwd"], "/tmp/proj")
-        self.assertTrue(stops[0].startswith("hook dsh "))
-        self.assertEqual(len(prompts), 2, calls)  # turns 1 and 2 of the main session only
+        self.assertTrue(all(c.startswith("hook dsh ") for c in calls), calls)
+        stops = [json.loads(c.split("--event stop ", 1)[1]) for c in calls if "--event stop" in c]
+        prompts = [json.loads(c.split("--event prompt ", 1)[1]) for c in calls if "--event prompt" in c]
+        self.assertEqual(
+            sorted((p["session_id"], p.get("cwd"), p["text"]) for p in stops),
+            [("s1", "/tmp/proj", "All done.\nSpoken summary: The tests pass now."),
+             ("s1", "/tmp/proj", "Helper result folded in."),
+             ("s3", "/tmp/fork", "Fork reply.")])
+        # typed turns only: two in the main session, one in the fork; never the helper or its report
+        self.assertEqual(sorted(p["session_id"] for p in prompts), ["s1", "s1", "s3"])
         self.assertFalse(any("Sub-agent" in c or "Half a thought" in c for c in calls))
 
 

@@ -5,8 +5,12 @@
  * with one `- insert:` row in ~/.dsh/profiles/dsh-tui/cordis.patch.yml. All decisions (mute,
  * summary, dedupe, terminal/headless, relay) live in ~/.voice-stack/bin/voice; this only forwards
  * text. The TUI runs on a terminal, so the narrator's own tty check applies: `dsh headless` and the
- * `dsh web` server stay quiet. Sub-agent sessions (with a parentSession) never speak.
- * Event shapes from dsh 0.2.2-rc.5 docs/persistence-catalog.md (5 Dec 2026):
+ * `dsh web` server stay quiet. Sub-agent sessions never speak or hush.
+ * Shapes from dsh 0.2.2-rc.5 (docs/persistence-catalog.md, dsh-session types.d.ts):
+ *   session { id, header: { cwd?, origin?: 'subagent', parentSession? } }; origin, not parentSession,
+ *   marks a sub-agent (old forks keep a parentSession),
+ *   user/message { content, source: { kind } }; kind 'user' is a typed prompt, 'subagent-settled' is a
+ *   helper reporting in, which also starts a turn,
  *   assistant/message { turn, step, message, stream, interrupted? }, turn/end { turn, reason: { kind } }.
  */
 import { spawn } from 'node:child_process'
@@ -38,12 +42,8 @@ export function textOf(message) {
     .join('\n')
 }
 
-function sessionKey(session) {
-  return String(session?.id ?? session?.sessionId ?? 'default')
-}
-
-function isChild(session) {
-  return Boolean(session?.parentSession ?? session?.parentSessionId ?? session?.parent)
+function isSubagent(session) {
+  return session?.header?.origin === 'subagent'
 }
 
 export function apply(ctx) {
@@ -51,12 +51,13 @@ export function apply(ctx) {
 
   ctx.on('session/event', (session, event) => {
     try {
-      if (!event || isChild(session)) return
-      const key = sessionKey(session)
-      const cwd = typeof session?.cwd === 'string' ? session.cwd : undefined
+      if (!event || isSubagent(session)) return
+      const key = String(session?.id ?? 'default')
+      const cwd = session?.header?.cwd
       if (event.type === 'turn/start') {
         lastText.delete(key)
-        callVoice('prompt', { session_id: key, cwd })
+      } else if (event.type === 'user/message') {
+        if (event.data?.source?.kind === 'user') callVoice('prompt', { session_id: key, cwd })
       } else if (event.type === 'assistant/message') {
         const data = event.data ?? {}
         if (data.interrupted) return
