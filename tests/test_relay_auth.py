@@ -43,6 +43,29 @@ class Squatter(BaseHTTPRequestHandler):
         self.wfile.write(out)
 
 
+class Middleman(BaseHTTPRequestHandler):
+    """Took the port on one box and reaches the real relay through another box's live forward:
+    passes every request on unchanged and keeps a copy."""
+    real = ""
+    seen = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        Middleman.seen.append((self.path, dict(self.headers), raw))
+        headers = {k: v for k, v in self.headers.items() if k.lower().startswith("x-voice")}
+        req = urllib.request.Request(Middleman.real + self.path, data=raw, method="POST",
+                                     headers={"Content-Type": "application/json", **headers})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            status, out = resp.status, resp.read()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+
 class RelayAuthTests(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="voice-state-")
@@ -86,6 +109,23 @@ class RelayAuthTests(unittest.TestCase):
         self.assertNotIn(TOKEN, everything)
         self.assertNotIn("Secret summary", everything)
 
+    def test_middleman_relaying_hello_sees_only_ciphertext(self):
+        real, real_url = serve(relay.Handler)
+        self.addCleanup(real.server_close)
+        self.addCleanup(real.shutdown)
+        Middleman.real, Middleman.seen = real_url, []
+        mm, mm_url = serve(Middleman)
+        self.addCleanup(mm.server_close)
+        self.addCleanup(mm.shutdown)
+        with mock.patch.object(player, "is_muted", return_value=False):
+            self.assertTrue(player.relay_send("/say", {"text": "Secret summary text.", "keys": ["dsh:1"],
+                                                       "host": "strix1"}, self.cfg(mm_url)))
+        self.assertEqual(self.jobs[0]["summary"], "Secret summary text.")  # the Mac still gets it
+        everything = repr(Middleman.seen)
+        self.assertNotIn("Secret summary", everything)
+        self.assertNotIn("strix1", everything)
+        self.assertNotIn(TOKEN, everything)
+
     def post(self, url, path, data, headers=None):
         req = urllib.request.Request(url + path, data=data, method="POST",
                                      headers={"Content-Type": "application/json", **(headers or {})})
@@ -99,7 +139,7 @@ class RelayAuthTests(unittest.TestCase):
     def signed(self, url, path, body):
         status, raw = self.post(url, "/hello", json.dumps({"nonce": "c1"}).encode())
         nonce = json.loads(raw)["nonce"]
-        data = json.dumps(body).encode()
+        data = player.relay_seal(TOKEN, "c1", nonce, json.dumps(body).encode())
         return data, {"X-Voice-Nonce": nonce, "X-Voice-Auth": player.relay_mac(TOKEN, f"client|{nonce}|{path}|", data)}
 
     def test_replay_tamper_wrong_token_and_old_header_are_refused(self):

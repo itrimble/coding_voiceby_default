@@ -259,6 +259,19 @@ def relay_mac(token, label, data=b""):
     return hmac.new(token.encode(), label.encode() + data, hashlib.sha256).hexdigest()
 
 
+def relay_seal(token, ours, theirs, data):
+    """Encrypt (or decrypt: the same XOR) a relay body for one request.
+
+    Key: HMAC(token, "key|" + our nonce + "|" + their nonce), fresh for every request because
+    their nonce is single use. Keystream: HMAC-SHA256(key, block counter), a PRF in counter
+    mode. The request HMAC is computed over the ciphertext (encrypt-then-MAC), so a middleman
+    that relays /hello to the real relay and gets a valid proof still sees only ciphertext."""
+    key = hmac.new(token.encode(), f"key|{ours}|{theirs}".encode(), hashlib.sha256).digest()
+    stream = b"".join(hmac.new(key, i.to_bytes(8, "big"), hashlib.sha256).digest()
+                      for i in range((len(data) + 31) // 32))
+    return bytes(a ^ b for a, b in zip(data, stream))
+
+
 def _post(url, data, headers, timeout=2):
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **headers},
                                  method="POST")
@@ -273,7 +286,8 @@ def relay_send(route, body, cfg=None):
     prove it knows the token (HMAC of our nonce); only then is the request sent, signed
     with an HMAC over the relay's one-time nonce, the route and the body. A process that
     grabbed the port on the box while no voice login was open learns nothing: no token,
-    no summary text."""
+    no summary text. The body is encrypted with a one-time key (relay_seal), so even a middleman
+    that passes our /hello on to the real relay and gets a genuine proof learns nothing."""
     cfg = cfg or load_config()
     if not relay_wanted(cfg):
         return False
@@ -290,7 +304,7 @@ def relay_send(route, body, cfg=None):
                 str(hello.get("proof", "")), relay_mac(token, f"server|{ours}")):
             log(f"relay on {base} could not prove it holds the token; nothing sent")
             return False
-        data = json.dumps(body).encode()
+        data = relay_seal(token, ours, theirs, json.dumps(body).encode())
         status, _ = _post(base + route, data, {
             "X-Voice-Nonce": theirs, "X-Voice-Auth": relay_mac(token, f"client|{theirs}|{route}|", data)})
         return status == 200

@@ -6,11 +6,13 @@ port is opened on any network. Both ends hold the shared token in
 ~/.voice-stack/relay.token (copied to the box at install); it is never sent:
 
   POST /hello {"nonce": c}    -> {"proof": HMAC(token, "server|"+c), "nonce": s}
-  then the request, with X-Voice-Nonce: s and
-  X-Voice-Auth: HMAC(token, "client|"+s+"|"+route+"|"+body). Each s works once, for 60 s.
+  then the request body, encrypted with a key from HMAC(token, c and s) (player.relay_seal),
+  with X-Voice-Nonce: s and X-Voice-Auth: HMAC(token, "client|"+s+"|"+route+"|"+ciphertext).
+  Each s works once, for 60 s.
 
 So a process that takes the port on a box while no voice login is open can't prove
-itself and never receives the token or any summary.
+itself and never receives the token or any summary; one that passes /hello on to the real
+relay through another box gets a proof but still only sees ciphertext.
 
   POST /say   {"text": "...", "source": "codex", "keys": [...], "host": "strix1"}   queue it here
   POST /hush  {}                                     stop everything
@@ -36,23 +38,25 @@ _nonces = {}  # server nonce -> expiry; single use
 _lock = threading.Lock()
 
 
-def issue_nonce(now=None):
+def issue_nonce(client="", now=None):
+    """A single-use server nonce, remembered with the client's nonce (needed to decrypt)."""
     now = time.time() if now is None else now
     nonce = os.urandom(16).hex()
     with _lock:
-        for k in [k for k, exp in _nonces.items() if exp < now]:
+        for k in [k for k, (exp, _) in _nonces.items() if exp < now]:
             del _nonces[k]
         while len(_nonces) >= MAX_NONCES:  # unauthenticated /hello spam can't grow memory
             del _nonces[next(iter(_nonces))]
-        _nonces[nonce] = now + NONCE_TTL
+        _nonces[nonce] = (now + NONCE_TTL, client)
     return nonce
 
 
 def take_nonce(nonce, now=None):
+    """The client nonce paired with this server nonce, or None if unknown, used or expired."""
     now = time.time() if now is None else now
     with _lock:
-        exp = _nonces.pop(nonce, None)
-    return exp is not None and exp >= now
+        exp, client = _nonces.pop(nonce, (None, None))
+    return client if exp is not None and exp >= now else None
 
 
 def _clean(value, limit=200):
@@ -98,26 +102,36 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(length)
 
+    @staticmethod
+    def _json(raw):
+        try:
+            body = json.loads(raw or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            return None
+        return body if isinstance(body, dict) else None
+
     def do_POST(self):
         raw = self._read_body()
         if raw is None:
             return self._reply(400)
-        try:
-            body = json.loads(raw or b"{}")
-        except (ValueError, json.JSONDecodeError):
-            return self._reply(400)
-        if not isinstance(body, dict):
-            return self._reply(400)
         if self.path == "/hello":
-            theirs = str(body.get("nonce", ""))[:64]
+            hello = self._json(raw)
+            theirs = "".join(c for c in str((hello or {}).get("nonce", "")) if c in "0123456789abcdef")[:64]
             if not theirs:
                 return self._reply(400)
-            reply = {"proof": player.relay_mac(self.server.token, f"server|{theirs}"), "nonce": issue_nonce()}
+            reply = {"proof": player.relay_mac(self.server.token, f"server|{theirs}"),
+                     "nonce": issue_nonce(theirs)}
             return self._reply(200, json.dumps(reply).encode())
         nonce = self.headers.get("X-Voice-Nonce", "")
         want = player.relay_mac(self.server.token, f"client|{nonce}|{self.path}|", raw)
-        if not hmac.compare_digest(self.headers.get("X-Voice-Auth", ""), want) or not take_nonce(nonce):
+        if not hmac.compare_digest(self.headers.get("X-Voice-Auth", ""), want):
             return self._reply(403)
+        client = take_nonce(nonce)
+        if client is None:
+            return self._reply(403)
+        body = self._json(player.relay_seal(self.server.token, client, nonce, raw))
+        if body is None:
+            return self._reply(400)
         keys = remote_keys(body)
         if self.path == "/hush":
             if keys:
