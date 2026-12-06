@@ -5,13 +5,13 @@ opened from this Mac (RemoteForward 127.0.0.1:18762 -> 127.0.0.1:18762), so no
 port is opened on any network. Requests must carry the shared token from
 ~/.voice-stack/relay.token (copied to the box at install).
 
-  POST /say   {"text": "...", "source": "strix1:codex"}   speak it here
-  POST /hush  {}                                          stop speaking
+  POST /say   {"text": "...", "source": "codex", "keys": [...], "host": "strix1"}   queue it here
+  POST /hush  {}                                     stop everything
+  POST /hush  {"keys": [...], "host": "strix1"}      stop only that session's speech
 """
 import hmac
 import json
 import os
-import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -20,6 +20,17 @@ sys.path.insert(0, HERE)
 import player  # noqa: E402
 
 MAX_TEXT = 600
+
+
+def _clean(value, limit=200):
+    return "".join(c for c in str(value) if c.isalnum() or c in ":-_.@/ ")[:limit]
+
+
+def remote_keys(body):
+    """Session keys from another machine, namespaced by its host so they never match ours."""
+    host = _clean(body.get("host", "remote"), 60)
+    keys = body.get("keys") if isinstance(body.get("keys"), list) else []
+    return [f"{host}:{_clean(k)}" for k in keys[:4] if k]
 
 
 def token():
@@ -52,21 +63,28 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
         except (ValueError, json.JSONDecodeError):
             return self._reply(400)
+        keys = remote_keys(body)
         if self.path == "/hush":
-            player.bump_generation()
-            player.stop_player()
+            if keys:
+                for key in keys:
+                    player.bump_session(key)
+                if player.playing_keys() & set(keys):
+                    player.stop_player()
+            else:
+                player.bump_generation()
+                player.stop_player()
             return self._reply(200)
         if self.path == "/say":
             text = str(body.get("text", ""))[:MAX_TEXT].strip()
             source = "".join(c for c in str(body.get("source", "remote")) if c.isalnum() or c in ":-_.")[:40]
             cfg = player.load_config()
             if text and not player.is_muted(cfg):
-                gen = player.bump_generation()
-                subprocess.Popen(
-                    [sys.executable, os.path.join(HERE, "voice.py"), "_speak", gen, f"remote:{source}", text],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                )
+                import voice
+                for key in keys[:1]:  # a newer summary from that session replaces its older queued one
+                    player.bump_session(key)
+                job = {"final": True, "summary": text, "source": f"remote:{source}", "keys": keys,
+                       **player.snapshot(keys)}
+                voice.spawn_job(job)
             return self._reply(200)
         return self._reply(404)
 

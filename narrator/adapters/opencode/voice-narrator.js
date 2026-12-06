@@ -4,9 +4,9 @@
 // ~/.voice-stack/bin/voice; this file only forwards the final text.
 //
 // OpenCode 2 (checked on 2.4.4/2.4.5, 5 Dec 2026): plugins run in the shared
-// `opencode serve` process, which has no terminal and can't tell a TUI turn from
-// an `opencode run` script, so this adapter marks every top-level turn as
-// interactive. Turn text arrives in `session.text.ended`; the turn ends with
+// `opencode serve` process, which has no terminal, so the narrator decides from
+// the OpenCode client processes (a TUI on a terminal speaks; `opencode run`
+// doesn't). Turn text arrives in `session.text.ended`; the turn ends with
 // `session.execution.succeeded`. OpenCode 1 is supported through server().
 import { spawn } from "node:child_process"
 import { appendFileSync, existsSync } from "node:fs"
@@ -36,14 +36,15 @@ function callVoice(event, payload) {
 const unwrap = (res) => (res && typeof res === "object" && "data" in res && !Array.isArray(res) ? res.data : res)
 const props = (event) => event?.properties ?? event?.data ?? event?.payload ?? {}
 
-async function isSubagent(getSession, sessionID) {
+async function sessionInfo(getSession, sessionID) {
   try {
     const s = unwrap(await getSession(sessionID))
-    return Boolean(s?.parentID ?? s?.parentId ?? s?.parent)
+    return { sub: Boolean(s?.parentID ?? s?.parentId ?? s?.parent), cwd: s?.location?.directory ?? s?.directory }
   } catch {
-    return false
+    return { sub: false, cwd: undefined }
   }
 }
+const isSubagent = async (getSession, sessionID) => (await sessionInfo(getSession, sessionID)).sub
 
 export default {
   id: "voice-narrator",
@@ -66,10 +67,12 @@ export default {
             const parts = id ? texts.get(id) : undefined
             lastMessage.delete(p.sessionID)
             if (id) texts.delete(id)
-            if (!parts || (await isSubagent((sessionID) => ctx.session.get({ sessionID }), p.sessionID))) continue
+            if (!parts) continue
+            const info = await sessionInfo((sessionID) => ctx.session.get({ sessionID }), p.sessionID)
+            if (info.sub) continue
             const text = [...parts.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]).join("\n")
-            debug("turn", { sessionID: p.sessionID, chars: text.length })
-            if (text.trim()) callVoice("stop", { text })
+            debug("turn", { sessionID: p.sessionID, chars: text.length, cwd: info.cwd })
+            if (text.trim()) callVoice("stop", { text, session_id: p.sessionID, cwd: info.cwd })
           }
         }
       } catch (err) {
@@ -77,7 +80,16 @@ export default {
       }
     })()
     try {
-      await ctx.session.hook("prompt", () => callVoice("prompt", {}))
+      // Runs while the prompting client (TUI or `opencode run`) is certainly alive;
+      // the narrator records whether this session is scripted. Never blocks admission.
+      await ctx.session.hook("prompt", (event) => {
+        const sessionID = event?.sessionID ?? event?.sessionId
+        void (async () => {
+          const info = sessionID ? await sessionInfo((id) => ctx.session.get({ sessionID: id }), sessionID) : {}
+          debug("prompt", { sessionID, cwd: info.cwd })
+          callVoice("prompt", { session_id: sessionID, cwd: info.cwd })
+        })()
+      })
     } catch (err) {
       debug("prompt-hook-error", String(err))
     }

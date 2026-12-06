@@ -3,6 +3,8 @@
 
   voice hook SOURCE [--event stop|prompt|interrupt]   read a hook payload on stdin
   voice say "text"        speak text now (detached)
+  voice again [n]         repeat the last summary (n=2: the one before), with its label
+  voice recent            list the last five summaries
   voice stop              stop speaking now
   voice off | on          mute / unmute narration
   voice status            show mute state, server health, last lines spoken
@@ -17,6 +19,7 @@ voice problem can never break or steer the agent.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -24,7 +27,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import player  # noqa: E402
-from summarize import spoken_summary  # noqa: E402
+from summarize import has_spoken_line, spoken_summary, spoken_topic  # noqa: E402
 
 STOP_EVENTS = {"stop", "agent-turn-complete", "post_llm_call", "session.idle", "agent_settled"}
 PROMPT_EVENTS = {"userpromptsubmit", "user_prompt_submit", "prompt", "userpromptqueued", "input"}
@@ -75,33 +78,60 @@ HEADLESS_ARGS = {
     "opencode": {"run"},
     "hermes": {"-q", "--query", "-z", "--oneshot", "--query-file"},
     "pi": {"-p", "--print"},
+    "dsh": {"headless"},  # `dsh headless "task"` or `--profile headless`; `dsh web` has no terminal
 }
 
 
-def harness_args(max_depth=6):
-    """Walk up from this hook to the first ancestor that is a known harness; return its argv words."""
+_HARNESS = []  # cached walk: [(name, words, tty)]
+# Claude Code's own background processes keep a terminal open but nobody types into them.
+BACKGROUND_WORDS = {"bg-spare", "--bg-spare", "bg-pty-host", "--bg-pty-host", "daemon"}
+
+
+def harness_process(max_depth=8):
+    """Walk up from this hook to the first ancestor that is a known harness.
+
+    Returns (name, argv words after the harness name, its terminal) or (None, [], "")."""
+    if _HARNESS:
+        return _HARNESS[0]
+    found = (None, [], "")
     pid = os.getppid()
     for _ in range(max_depth):
         try:
-            out = subprocess.run(["ps", "-o", "ppid=,args=", "-p", str(pid)],
+            out = subprocess.run(["ps", "-o", "ppid=,tty=,args=", "-p", str(pid)],
                                  capture_output=True, text=True, timeout=2).stdout.strip()
         except (OSError, subprocess.SubprocessError):
-            return None, []
-        if not out:
-            return None, []
-        ppid, _, args = out.partition(" ")
+            break
+        parts = out.split(None, 2)
+        if len(parts) < 3:
+            break
+        ppid, tty, args = parts
         words = args.split()
-        for i, word in enumerate(words[:3]):  # node/bun/python wrappers put the script second
-            name = os.path.basename(word)
-            if name in HEADLESS_ARGS:
-                return name, words[i + 1:]
+        hit = next((i for i, w in enumerate(words[:3]) if os.path.basename(w) in HEADLESS_ARGS), None)
+        if hit is not None:  # node/bun/python wrappers put the script second
+            found = (os.path.basename(words[hit]), words[hit + 1:], tty)
+            break
         try:
             pid = int(ppid)
         except ValueError:
-            return None, []
+            break
         if pid <= 1:
-            return None, []
-    return None, []
+            break
+    _HARNESS.append(found)
+    return found
+
+
+def harness_args():
+    name, words, _ = harness_process()
+    return name, words
+
+
+def harness_on_terminal():
+    """True when the harness that ran this hook sits on a terminal you type into.
+
+    Claude Code runs hooks without a controlling terminal (remote-control sessions in
+    particular), so /dev/tty fails even in a live window; its own process still has one."""
+    name, words, tty = harness_process()
+    return bool(name) and tty not in NO_TTY and not (set(words[:2]) & BACKGROUND_WORDS)
 
 
 def headless_from_args(name, words):
@@ -123,17 +153,18 @@ def has_terminal():
         return False
 
 
-def interactive_reason(payload, cfg, env=os.environ, tty=None, source="", args=None):
+def interactive_reason(payload, cfg, env=os.environ, tty=None, source="", args=None, event=None, procs=None):
     """Return "" if this turn should speak, else a short reason to stay quiet."""
     if env.get("VOICE_STACK_FORCE") == "1":
         return ""
     if env.get("VOICE_STACK_SILENT") == "1":
         return "VOICE_STACK_SILENT"
-    if payload.get("adapter_interactive") is True and source in ("opencode", "hermes"):
-        # These plugins run in a shared server/gateway with no terminal; they vouch for the turn.
-        return ""
     if cfg["narration"].get("speak_headless"):
         return ""
+    if payload.get("adapter_interactive") is True and source in SHARED_SERVER:
+        # These plugins run inside one shared server, with no terminal of their own,
+        # so look at the tool's client processes instead.
+        return client_verdict(source, payload, event, procs)
     if source == "claude":  # other harnesses can inherit this from a parent Claude session
         for var, bad in HEADLESS_ENV.items():
             if env.get(var) in bad:
@@ -146,10 +177,113 @@ def interactive_reason(payload, cfg, env=os.environ, tty=None, source="", args=N
     if reason:
         return reason
     if tty is None:
-        tty = has_terminal()
+        tty = has_terminal() or harness_on_terminal()
     if not tty:
         return "no terminal (background job)"
     return ""
+
+
+# ---------- OpenCode and Hermes: one shared server for every client ----------
+
+SHARED_SERVER = {"opencode", "hermes"}
+HERMES_SCRIPTED = re.compile(r"(?:^|\s)(-z|--oneshot|--query-file|-q|--query)(?=\s|=|$)")
+NO_TTY = {"", "?", "??"}
+
+
+def list_procs():
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,tty=,args="], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    procs = []
+    for line in out.splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit():
+            procs.append((int(parts[0]), parts[1], parts[2]))
+    return procs
+
+
+def proc_cwd(pid):
+    try:
+        if sys.platform.startswith("linux"):
+            return os.readlink(f"/proc/{pid}/cwd")
+        out = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
+                             capture_output=True, text=True, timeout=3).stdout
+        return next((line[1:] for line in out.splitlines() if line.startswith("n")), "")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def tool_clients(source, procs):
+    """The tool's client processes as (pid, tty, scripted-reason or "")."""
+    found = []
+    for pid, tty, args in procs:
+        words = args.split()
+        if not words:
+            continue
+        exe = os.path.basename(words[0])
+        if source == "opencode":
+            if exe != "opencode" or (len(words) > 1 and words[1] in ("serve", "web", "acp")):
+                continue
+            scripted = "opencode run" if len(words) > 1 and words[1] == "run" else ""
+        elif source == "hermes":
+            is_cli = exe == "hermes" or ("/.hermes/" in args and re.search(r"python\S*\s+(-I\s+)?-c\s", args))
+            if not is_cli or any(k in args for k in (" gateway", "process_supervisor", "Hermes.app", " mcp")):
+                continue
+            m = HERMES_SCRIPTED.search(args)
+            # `hermes chat -q` on a real terminal only seeds an interactive chat.
+            scripted = f"hermes {m.group(1)}" if m and (m.group(1) not in ("-q", "--query") or tty in NO_TTY) else ""
+        else:
+            continue
+        found.append((pid, tty, scripted))
+    return found
+
+
+def client_reason(source, payload, procs=None, cwd_of=proc_cwd):
+    procs = list_procs() if procs is None else procs
+    clients = tool_clients(source, procs)
+    where = payload.get("cwd")
+    scoped = [c for c in clients if where and cwd_of(c[0]) == where] or clients
+    scripted = [c[2] for c in scoped if c[2]]
+    if scripted:
+        return f"headless ({scripted[0]})"
+    if any(tty not in NO_TTY for _, tty, _ in clients):
+        return ""
+    if source == "hermes" and str(payload.get("platform") or "").lower() not in ("", "cli"):
+        return ""  # the Hermes desktop app or another local window
+    return f"no interactive {source} window"
+
+
+def _verdict_file(source, session):
+    safe = "".join(c for c in str(session) if c.isalnum() or c in "-_")[:80]
+    return player._path(f"session-{source}-{safe}")
+
+
+def client_verdict(source, payload, event, procs=None):
+    """Decide at prompt time, while a scripted client is certainly still running,
+    and reuse that answer when the turn ends (the client may have exited by then)."""
+    session = payload.get("session_id")
+    if event == "stop" and session:
+        try:
+            path = _verdict_file(source, session)
+            if time.time() - os.path.getmtime(path) < 6 * 3600:
+                with open(path) as fh:
+                    return fh.read()
+        except OSError:
+            pass
+    reason = client_reason(source, payload, procs)
+    if event == "prompt" and session:
+        try:
+            with open(_verdict_file(source, session), "w") as fh:
+                fh.write(reason)
+            cutoff = time.time() - 86400
+            for name in os.listdir(player.STATE):
+                full = os.path.join(player.STATE, name)
+                if name.startswith("session-") and os.path.getmtime(full) < cutoff:
+                    os.remove(full)
+        except OSError:
+            pass
+    return reason
 
 
 def debug_snapshot(source, payload):
@@ -162,28 +296,56 @@ def debug_snapshot(source, payload):
     player.log(f"debug [{source}] keys={keys} env={json.dumps(env)} tty={has_terminal()} ppid={os.getppid()}")
 
 
-def spawn_speaker(text, source):
-    """Speak in a detached process so the agent never waits for audio."""
-    gen = player.bump_generation()
+def spawn_job(job):
+    """Hand a job to a detached worker (speaker.run_job) so the agent never waits for audio."""
+    job.setdefault("created", time.time())
+    jobs = os.path.join(player.STATE, "jobs")
+    os.makedirs(jobs, exist_ok=True)
+    path = os.path.join(jobs, f"{time.time_ns()}-{os.getpid()}.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(job, fh)
     subprocess.Popen(
-        [sys.executable, os.path.abspath(__file__), "_speak", gen, source, text],
+        [sys.executable, os.path.abspath(__file__), "_job", path],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True, close_fds=True,
     )
 
 
-def handle_hook(source, payload, explicit_event=None, env=os.environ, tty=None, args=None):
+def spawn_speaker(text, source, job=None):
+    """Speak text as is (manual `voice say`, `voice again`), or run a hook job."""
+    if job is None:
+        job = {"final": True, "summary": text, "source": source, "keys": [f"manual:{source}"]}
+        player.bump_session(job["keys"][0])
+        job.update(player.snapshot(job["keys"]))
+    spawn_job(job)
+
+
+SESSION_KEYS = ("session_id", "sessionId", "sessionID", "thread_id", "conversation_id", "transcript_path")
+
+
+def session_keys(payload, source, cwd):
+    """[primary, alias]: the harness's own session id when it sends one, and source@folder.
+
+    A new summary only supersedes its own session's older speech (primary). A prompt that
+    carries no session id hushes everything from that harness in that folder (alias)."""
+    alias = f"{source}@{cwd}"
+    sid = next((str(payload[k]) for k in SESSION_KEYS if payload.get(k)), "")
+    return [f"{source}:{sid}" if sid else alias, alias]
+
+
+def handle_hook(source, payload, explicit_event=None, env=os.environ, tty=None, args=None, procs=None):
     """Core decision. Returns a short status string (for tests and the log)."""
     cfg = player.load_config()
     event, actual, text = classify(payload, source, explicit_event)
     if event not in ("prompt", "cancel", "stop"):
         return f"ignored event {event}"
-    reason = interactive_reason(payload, cfg, env, tty, actual, args)
+    reason = interactive_reason(payload, cfg, env, tty, actual, args, event, procs)
     if event in ("prompt", "cancel"):
         # Background agents submit prompts too; only a person at a keyboard may cut speech off.
         if reason:
             return f"not hushing: {reason}"
-        player.hush()
+        keys = session_keys(payload, actual, payload.get("cwd") or os.getcwd())
+        player.hush(keys[:1] if keys[0] != keys[1] else keys[1:])
         return f"hushed ({event})"
     if reason:
         return f"quiet: {reason}"
@@ -195,8 +357,15 @@ def handle_hook(source, payload, explicit_event=None, env=os.environ, tty=None, 
     with player.state_lock():  # parallel hooks (Grok + Claude, OpenCode instances) must not both claim it
         if player.is_duplicate(summary, float(cfg["narration"].get("dedupe_seconds", 10))):
             return "quiet: duplicate"
-        spawn_speaker(summary, actual)
-    return f"speaking [{actual}]: {summary}"
+        cwd = payload.get("cwd") or os.getcwd()
+        keys = session_keys(payload, actual, cwd)
+        player.bump_session(keys[0])  # this summary replaces the session's older queued one
+        rewrite = bool(cfg.get("rewrite", {}).get("enabled")) and not has_spoken_line(text)
+        job = {"summary": summary, "topic": spoken_topic(text), "source": actual, "cwd": cwd, "keys": keys,
+               "transcript": payload.get("transcript_path") or "", "reply": text if rewrite else "",
+               **player.snapshot(keys)}
+        spawn_speaker(summary, actual, job)
+    return f"speaking [{actual}]: {summary}" + (" (rewriting with the local model)" if rewrite else "")
 
 
 def read_payload(argv_rest):
@@ -222,79 +391,34 @@ def cmd_hook(args):
     return 0
 
 
-def cmd_status():
-    cfg = player.load_config()
-    print("narration:", "MUTED" if player.is_muted(cfg) else "on")
-    print("voice:", cfg["voice"]["voice"], "speed", cfg["voice"]["speed"], "volume", cfg["voice"]["volume"])
-    try:
-        import urllib.request
-        with urllib.request.urlopen(cfg["voice"]["server"] + "/v1/models", timeout=2) as r:
-            print("kokoro server:", "up" if r.status == 200 else r.status, cfg["voice"]["server"])
-    except OSError as exc:
-        print("kokoro server: DOWN", cfg["voice"]["server"], f"({exc})")
-    if cfg["relay"].get("url"):
-        print("relay:", cfg["relay"]["url"])
-    try:
-        with open(player.LOG, encoding="utf-8") as fh:
-            lines = fh.readlines()[-5:]
-        print("recent:")
-        for line in lines:
-            print("  " + line.rstrip()[:200])
-    except FileNotFoundError:
-        print("recent: (nothing spoken yet)")
-    return 0
-
-
-ACCENTS = {"a": "American English", "b": "British English", "e": "Spanish", "f": "French", "h": "Hindi",
-           "i": "Italian", "j": "Japanese", "p": "Brazilian Portuguese", "z": "Mandarin Chinese"}
-
-
-def cmd_voices():
-    import urllib.parse
-    import urllib.request
-    cfg = player.load_config()
-    url = f"{cfg['voice']['server']}/v1/audio/voices?model={urllib.parse.quote(cfg['voice']['model'])}"
-    try:
-        with urllib.request.urlopen(url, timeout=10) as r:
-            names = [v["id"] for v in json.load(r).get("data", [])]
-    except (OSError, ValueError) as exc:
-        print(f"Could not reach the voice server ({exc}). Is it running? Try: voice status")
-        return 1
-    groups = {}
-    for name in names:
-        groups.setdefault(name[:1], []).append(name)
-    for key, members in groups.items():
-        print(f"{ACCENTS.get(key, key)}:")
-        print("  " + "  ".join(members))
-    print(f"\nNow using: {cfg['voice']['voice']}. Second letter: f = female, m = male.")
-    print("Hear one: voice try bf_emma    Keep one: set voice = \"...\" in ~/.voice-stack/config.toml")
-    print("Voices outside American English also need lang_code set to their first letter.")
-    return 0
-
-
-def cmd_try(name):
-    cfg = player.load_config()
-    cfg["voice"]["voice"] = name
-    if name[:1] in ACCENTS:
-        cfg["voice"]["lang_code"] = name[:1]
-    player.speak_now(f"Test only. This is the voice called {name.replace('_', ' ')}.", cfg, source="try")
-    return 0
-
-
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     cmd = argv[0] if argv else "status"
     rest = argv[1:]
     if cmd == "hook":
         return cmd_hook(rest)
-    if cmd == "_speak":  # internal: detached worker
-        gen, source, text = rest[0], rest[1], " ".join(rest[2:])
-        player.speak_now(text, gen=gen, source=source)
+    if cmd == "_job":  # internal: detached worker
+        import speaker
+        speaker.run_job_file(rest[0])
         return 0
     if cmd == "say":
         text = " ".join(rest).strip() or sys.stdin.read().strip()
         if text:
             spawn_speaker(text, "manual")
+        return 0
+    if cmd in ("again", "repeat"):
+        import speaker
+        n = int(rest[0]) if rest and rest[0].isdigit() else 1
+        said = speaker.recent()
+        if len(said) >= n:
+            spawn_speaker(said[n - 1], "again")
+        else:
+            print("Nothing that far back." if said else "Nothing has been spoken yet.")
+        return 0
+    if cmd == "recent":
+        import speaker
+        for i, line in enumerate(speaker.recent(), 1):
+            print(f"{i}. {line}")
         return 0
     if cmd in ("stop", "hush"):
         player.hush()
@@ -312,9 +436,11 @@ def main(argv=None):
         spawn_speaker("Test only. This is your coding voice. Nothing needs doing.", "test")
         return 0
     if cmd == "voices":
-        return cmd_voices()
+        import commands
+        return commands.cmd_voices()
     if cmd == "try" and rest:
-        return cmd_try(rest[0])
+        import commands
+        return commands.cmd_try(rest[0])
     if cmd == "relay":
         import relay
         return relay.serve()
@@ -322,7 +448,8 @@ def main(argv=None):
         if cmd != "status":
             print(__doc__)
             return 0
-        return cmd_status()
+        import commands
+        return commands.cmd_status()
     print(__doc__)
     return 2
 

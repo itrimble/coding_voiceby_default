@@ -4,12 +4,17 @@ Standard library only. Shared by every harness adapter on macOS and Linux.
 
 - Synthesis: POST to the warm MLX-Audio server (OpenAI-style /v1/audio/speech).
 - Playback: afplay (macOS) or pw-play / paplay / aplay (Linux).
-- Cancelling: every new summary or hush bumps a "generation" number and stops
-  the current player, so an older clip never talks over a newer one.
+- Queueing: summaries from different sessions wait their turn (one at a time, through
+  a play lock) instead of cutting each other off; a summary that waited more than
+  [narration] max_wait_seconds is dropped as stale.
+- Cancelling: each session has its own "generation" number. A newer summary from the
+  same session, or a prompt typed in that session, supersedes its queued or playing
+  speech. `voice stop` bumps the global generation and silences everything.
 - Remote: on a box with [relay] url set and reachable (the Strix boxes, through
   an SSH reverse forward), text is sent to the Mac you are sitting at instead.
 """
 import hashlib
+import socket
 import json
 import os
 import shutil
@@ -36,8 +41,10 @@ DEFAULTS = {
         "lang_code": "a",
         "server": "http://127.0.0.1:18761",
     },
-    "narration": {"muted": False, "speak_headless": False, "dedupe_seconds": 10},
-    "relay": {"url": "", "listen_port": 18762},
+    "narration": {"muted": False, "speak_headless": False, "dedupe_seconds": 10,
+                  "label": "project", "agent_window_minutes": 30, "max_wait_seconds": 120},
+    "rewrite": {"enabled": False, "url": "http://127.0.0.1:18150/v1", "model": "qwen4-35b-a3b", "timeout_seconds": 20},
+    "relay": {"url": "", "when": "always", "listen_port": 18762},
 }
 
 
@@ -148,11 +155,60 @@ def stop_player():
     return False
 
 
-def hush():
-    """Cancel pending speech and stop current playback."""
-    bump_generation()
-    stopped = stop_player()
-    relay_send("/hush", {})
+def _session_file(key):
+    digest = hashlib.sha256(str(key).encode()).hexdigest()[:16]
+    os.makedirs(_path("sessions"), exist_ok=True)
+    return os.path.join(STATE, "sessions", digest)
+
+
+def bump_session(key):
+    gen = f"{time.time_ns()}-{os.getpid()}"
+    path = _session_file(key)
+    with open(f"{path}.{os.getpid()}.tmp", "w") as fh:
+        fh.write(gen)
+    os.replace(f"{path}.{os.getpid()}.tmp", path)
+    return gen
+
+
+def session_generation(key):
+    try:
+        with open(_session_file(key)) as fh:
+            return fh.read().strip()
+    except FileNotFoundError:
+        return ""
+
+
+def snapshot(keys):
+    """The generations a new job must still match when its turn comes: global plus per key."""
+    return {"gen": current_generation(), "sgens": {k: session_generation(k) for k in keys if k}}
+
+
+def is_current(job):
+    if job.get("gen") is not None and current_generation() != job["gen"]:
+        return False
+    return all(session_generation(k) == g for k, g in (job.get("sgens") or {}).items())
+
+
+def playing_keys():
+    try:
+        with open(_path("player.session")) as fh:
+            return set(json.load(fh))
+    except (FileNotFoundError, ValueError):
+        return set()
+
+
+def hush(keys=None):
+    """Stop speech. No keys: everything (global). With keys: only speech from those sessions."""
+    if not keys:
+        bump_generation()
+        stopped = stop_player()
+        relay_send("/hush", {})
+        return stopped
+    keys = [k for k in keys if k]
+    for key in keys:
+        bump_session(key)
+    stopped = bool(playing_keys() & set(keys)) and stop_player()
+    relay_send("/hush", {"keys": keys, "host": socket.gethostname()})
     return stopped
 
 
@@ -184,12 +240,25 @@ def _relay_token():
         return ""
 
 
+def relay_wanted(cfg, env=None):
+    """True when speech should go to the Mac you're sitting at instead of playing here.
+
+    [relay] when = "always" (Strix boxes: nobody listens to the box itself) or
+    "ssh" (the Mac mini: relay only sessions that came in over SSH; at the mini's
+    own keyboard it speaks locally)."""
+    env = os.environ if env is None else env
+    relay = cfg.get("relay") or {}
+    if not relay.get("url"):
+        return False
+    return relay.get("when", "always") == "always" or bool(env.get("SSH_CONNECTION"))
+
+
 def relay_send(route, body, cfg=None):
     """POST to the relay if one is configured. Returns True when the relay accepted it."""
     cfg = cfg or load_config()
-    url = (cfg.get("relay") or {}).get("url") or ""
-    if not url:
+    if not relay_wanted(cfg):
         return False
+    url = cfg["relay"]["url"]
     req = urllib.request.Request(
         url.rstrip("/") + route,
         data=json.dumps(body).encode(),
@@ -238,17 +307,53 @@ def fallback_command(text):
     return None
 
 
-def speak_now(text, cfg=None, gen=None, source="?"):
-    """Blocking: synthesize and play. Run it detached (see voice.py)."""
+class _PlayTurn:
+    """Wait for the speaker: one clip at a time across every narrator process on this Mac."""
+
+    def __init__(self, job, max_wait):
+        self.job, self.deadline, self.fh = job, float(job.get("created") or time.time()) + max_wait, None
+
+    def wait(self):
+        import fcntl
+        self.fh = open(_path("play.lock"), "w")
+        while True:
+            if not is_current(self.job):
+                return "superseded"
+            try:
+                fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return "" if is_current(self.job) else "superseded"
+            except BlockingIOError:
+                if time.time() > self.deadline:
+                    return "stale"
+                time.sleep(0.2)
+
+    def release(self):
+        if self.fh:
+            self.fh.close()  # closing drops the lock
+
+
+def speak_now(text, cfg=None, gen=None, source="?", job=None):
+    """Blocking: synthesize, wait for our turn, play. Run it detached (see voice.py)."""
     cfg = cfg or load_config()
-    gen = gen or bump_generation()
-    stop_player()
-    if relay_send("/say", {"text": text, "source": source}, cfg):
-        log(f"relayed [{source}] {text}")
-        return "relayed"
+    job = dict(job or {})
+    job.setdefault("gen", gen if gen is not None else current_generation())
+    job.setdefault("created", time.time())
+    keys = job.get("keys") or []
+    if relay_wanted(cfg):
+        # Never fall back to this machine's speaker: the person is at another Mac.
+        body = {"text": text, "source": source, "keys": keys, "host": socket.gethostname()}
+        if relay_send("/say", body, cfg):
+            log(f"relayed [{source}] {text}")
+            return "relayed"
+        log(f"relay unreachable, not speaking here (connect with the -voice ssh alias) [{source}]")
+        return "relay-unreachable"
+    if not is_current(job):
+        log(f"superseded before playback [{source}]")
+        return "superseded"
     t0 = time.time()
     fd, wav = tempfile.mkstemp(prefix="voice-", suffix=".wav", dir=_path(""))
     os.close(fd)
+    turn = _PlayTurn(job, float(cfg["narration"].get("max_wait_seconds", 120)))
     try:
         try:
             synthesize(text, cfg, wav)
@@ -257,19 +362,25 @@ def speak_now(text, cfg=None, gen=None, source="?"):
         except (urllib.error.URLError, OSError, ValueError) as exc:
             log(f"kokoro server unreachable ({exc}); using fallback voice")
             cmd, how = fallback_command(text), "fallback"
-        if current_generation() != gen:
-            log(f"superseded before playback [{source}]")
-            return "superseded"
         if not cmd:
             log("no audio player found")
             return "no-player"
+        waited = time.time()
+        why = turn.wait()
+        if why:
+            log(f"{'superseded before playback' if why == 'superseded' else 'dropped, waited too long'} [{source}]")
+            return why
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with open(_path("player.pid"), "w") as fh:
             fh.write(str(proc.pid))
-        log(f"spoke [{source}] via {how} in {time.time() - t0:.2f}s: {text}")
+        with open(_path("player.session"), "w") as fh:
+            json.dump(keys, fh)
+        queued = f", queued {time.time() - waited:.1f}s" if time.time() - waited > 0.5 else ""
+        log(f"spoke [{source}] via {how} in {time.time() - t0:.2f}s{queued}: {text}")
         proc.wait()
         return how
     finally:
+        turn.release()
         try:
             os.remove(wav)
         except OSError:

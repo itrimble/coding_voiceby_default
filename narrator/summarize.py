@@ -2,7 +2,11 @@
 
 Rules (from the voice-stack spec):
 - Prefer the line the agent wrote for this: "Spoken summary: ...".
-- Otherwise take the first two plain-prose sentences.
+- The line may open with a short topic in square brackets ("[NAS backup] ..."): it becomes
+  part of the spoken label, not the sentence.
+- Otherwise: the first plain-prose sentence (the outcome), plus the last sentence that asks
+  the person for something ("tell me...", "run this...", "Next: ...", a question), because
+  agents usually put the ask at the end. Sentences with code are skipped, never cut up.
 - Never speak code, file paths, URLs or markdown symbols.
 - Say nothing when the reply is only code, or too short to be worth it.
 
@@ -33,7 +37,14 @@ _TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$", re.MULTILINE)
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s.*$", re.MULTILINE)  # drop heading lines
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+", re.MULTILINE)
 _EMPH = re.compile(r"(\*\*|__|\*|_|~~)(?=\S)(.+?)(?<=\S)\1")
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+_TOPIC = re.compile(r"^\s*\[([^\]\n]{1,40})\]\s*[-:\u2013\u2014]?\s*")
+_ASK = re.compile(
+    r"\b(?:please|I need you|need(?:s)? you|tell me|let me know|say (?:so|the word|which|whether|yes)|run this|"
+    r"your (?:ok|okay|go-ahead|call|approval|answer)|want me to|should I|shall I|do you want|"
+    r"waiting (?:on|for) you|approve|decide|pick|choose|confirm)\b|^next\b",
+    re.IGNORECASE,
+)
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(`*])")
 _SPACES = re.compile(r"[ \t]+")
 
 
@@ -67,14 +78,55 @@ def _cap(text, max_chars=MAX_CHARS):
     return cut.rsplit(" ", 1)[0].rstrip(",;:") + "."
 
 
+def _spoken_lines(reply):
+    return _SPOKEN.findall(reply or "")
+
+
+def has_spoken_line(reply):
+    return bool(_spoken_lines(reply))
+
+
+def spoken_topic(reply):
+    """The [topic] the agent put at the start of its spoken summary line, or ""."""
+    found = _spoken_lines(reply)
+    m = _TOPIC.match(found[-1]) if found else None
+    return clean_for_speech(m.group(1)) if m else ""
+
+
+def _sentences(prose):
+    prose = _MD_LINK.sub(r"\1", prose)
+    prose = _EMPH.sub(r"\2", prose)
+    return [p.strip() for p in _SENTENCE_END.split(prose) if p.strip()]
+
+
+def _fallback(prose):
+    """Outcome sentence first, then the ask if there is one; skip sentences that hold code."""
+    raw = _sentences(prose)
+    plain = [x for x in raw if "`" not in x]
+    pool = plain or raw
+    spoken = [x for x in (clean_for_speech(x) for x in pool) if re.search(r"[A-Za-z]{3}", x)]
+    # The opening is the first real sentence, not a "Done." or a "Here is what I found:".
+    while len(spoken) > 1 and (len(spoken[0].split()) < 4 or spoken[0].endswith(":")):
+        spoken.pop(0)
+    if not spoken:
+        return ""
+    first = spoken[0]
+    ask = next((clean_for_speech(x) for x in reversed(raw) if _ASK.search(clean_for_speech(x))), "")
+    if ask and ask != first and len(ask.split()) >= 3:
+        if ask[-1] not in ".!?":
+            ask += "."
+        return f"{_cap(first, 170)} {_cap(ask, 150)}"
+    return _cap(_first_sentences(" ".join(spoken)))
+
+
 def spoken_summary(reply):
     """Return the text to speak for this reply, or "" to stay quiet."""
     if not reply or not reply.strip():
         return ""
-    found = _SPOKEN.findall(reply)
+    found = _spoken_lines(reply)
     if found:
         # The agent's own summary line wins; use the last one if it wrote several.
-        text = clean_for_speech(found[-1])
+        text = clean_for_speech(_TOPIC.sub("", found[-1], count=1))
         return _cap(_first_sentences(text)) if text else ""
 
     prose = _FENCE.sub("\n", reply)
@@ -86,8 +138,7 @@ def spoken_summary(reply):
     paragraphs = [p for p in paragraphs if p]
     if not paragraphs:
         return ""
-    text = clean_for_speech(" ".join(p if p[-1] in ".!?" else p + "." for p in paragraphs))
-    text = _first_sentences(text)
+    text = _fallback(" ".join(p if p[-1] in ".!?:" else p + "." for p in paragraphs))
     if len(text) < MIN_CHARS or not re.search(r"[A-Za-z]{3}", text):
         return ""
-    return _cap(text)
+    return text

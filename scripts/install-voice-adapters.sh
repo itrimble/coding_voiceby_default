@@ -103,4 +103,38 @@ if (( REMOVE )) || { command -v pi >/dev/null && [[ -f "$ROOT/narrator/adapters/
   fi
 fi
 
+# ---- DeepSeek Harness (dsh): plugin mounted host-level in the dsh-tui profile
+DSH_PROFILE="$HOME/.dsh/profiles/dsh-tui"
+DSH_DIR="$DSH_PROFILE/voice-narrator"
+DSH_FILE="$DSH_DIR/voice-narrator.mjs"
+DSH_PATCH="$DSH_PROFILE/cordis.patch.yml"
+DSH_START="# >>> voice-stack (coding_voiceby_default/scripts/install-voice-adapters.sh)"
+DSH_END="# <<< voice-stack"
+if (( REMOVE )) || { [[ -f "$DSH_PATCH" ]] && [[ -f "$ROOT/narrator/adapters/dsh/voice-narrator.mjs" ]]; }; then
+  if [[ -f "$DSH_PATCH" ]] && grep -qF "$DSH_START" "$DSH_PATCH"; then has_row=1; else has_row=0; fi
+  if (( REMOVE )); then
+    if (( has_row )); then
+      backup "$DSH_PATCH"
+      (( DRY )) || awk -v s="$DSH_START" -v e="$DSH_END" '$0==s{skip=1} !skip{print} $0==e{skip=0}' "$DSH_PATCH" > "$DSH_PATCH.voice-tmp" \
+        && cat "$DSH_PATCH.voice-tmp" > "$DSH_PATCH" && rm -f "$DSH_PATCH.voice-tmp"
+      echo "  removed voice-narrator row from $DSH_PATCH"; log "dsh: removed voice-narrator row from dsh-tui cordis.patch.yml"
+    fi
+    [[ -d "$DSH_DIR" ]] && { backup "$DSH_DIR"; (( DRY )) || rm -rf "$DSH_DIR"; echo "  removed $DSH_DIR"; log "dsh: removed plugin"; }
+  elif (( DRY )); then
+    cmp -s "$ROOT/narrator/adapters/dsh/voice-narrator.mjs" "$DSH_FILE" 2>/dev/null || echo "  would install $DSH_FILE"
+    (( has_row )) || echo "  would add a voice-narrator insert row to $DSH_PATCH"
+  else
+    if ! cmp -s "$ROOT/narrator/adapters/dsh/voice-narrator.mjs" "$DSH_FILE" 2>/dev/null; then
+      mkdir -p "$DSH_DIR"; backup "$DSH_FILE"; cp "$ROOT/narrator/adapters/dsh/voice-narrator.mjs" "$DSH_FILE"
+      echo "  installed $DSH_FILE"; log "dsh: installed $DSH_FILE"
+    else echo "  $DSH_FILE: already up to date"; fi
+    if (( ! has_row )); then
+      backup "$DSH_PATCH"
+      printf '\n%s\n# Speaks a short summary when a turn completes (TUI only; headless and web stay quiet).\n- insert:\n    - id: voice-narrator\n      name: %s\n%s\n' \
+        "$DSH_START" "$DSH_FILE" "$DSH_END" >> "$DSH_PATCH"
+      echo "  added voice-narrator row to $DSH_PATCH"; log "dsh: added voice-narrator insert row to dsh-tui cordis.patch.yml (backed up)"
+    else echo "  $DSH_PATCH: row already present"; fi
+  fi
+fi
+
 exit 0

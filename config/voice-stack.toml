@@ -16,6 +16,28 @@ server = "http://127.0.0.1:18761"
 muted = false            # true = never speak. Quicker: `voice off` / `voice on`, or /voice-off in Claude
 speak_headless = false   # true = also speak for scripted runs (claude -p, codex exec, cron jobs)
 dedupe_seconds = 10      # the same summary twice within this window is spoken once
+label = "project"        # said before each summary: "project" (adds the topic when two sessions share
+                         # a project), "project+agent" (always both) or "off"
+agent_window_minutes = 30
+max_wait_seconds = 120   # a summary queued behind others longer than this is dropped (`voice recent` keeps it)
+
+[rewrite]
+# When a reply has no "Spoken summary:" line, ask the local lab model to write one
+# (127.0.0.1 router, Strix boxes; nothing leaves your machines). Off, or lab busy: plain summary.
+enabled = true
+url = "http://127.0.0.1:18150/v1"
+model = "qwen4-35b-a3b"
+timeout_seconds = 20
+
+[labels]
+# Short spoken names for project folders. Without one, the name in ~/projects/PROJECTS.md is used,
+# else the folder name in words.
+MacbookPro = "MacBook"
+craftanything = "Craft Anything"
+build_orchestration = "Build Fleet"
+omarchy = "Omarchy"
+coding_voiceby_default = "Voice"
+escape-from-butcher-bay = "Butcher Bay"
 
 [stt]
 # Speech-to-text for two-way voice (VoiceMode). Runs in the same local server as
@@ -27,6 +49,9 @@ model = "mlx-community/parakeet-tdt-0.6b-v3"
 # interface, not just this Mac.
 
 [relay]
-# Only on Linux boxes you SSH into: where to send speech so it plays on your Mac.
+# Send speech to the Mac you're sitting at, through your SSH session (reverse
+# forward to 127.0.0.1:18762; use the strix1-voice / strix2-voice / aimacmini-voice
+# ssh aliases). Empty url = speak on this machine.
 url = ""
-listen_port = 18762
+when = "always"      # "always" (Strix boxes) or "ssh" (only sessions that came in over SSH)
+listen_port = 18762  # where `voice relay` listens on the Mac you sit at

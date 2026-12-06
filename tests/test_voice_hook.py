@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover tests
 """
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ os.environ["VOICE_STACK_HOME"] = _TMP  # must be set before player is imported
 sys.path.insert(0, os.path.join(HERE, "..", "narrator"))
 import player  # noqa: E402
 import voice  # noqa: E402
+_TMP = player.ROOT  # another test module may have imported player first
 
 REPLY = "I added a dark mode switch to settings. It remembers your choice between launches."
 TTY = {"tty": True, "args": (None, [])}
@@ -28,10 +30,9 @@ class HookTests(unittest.TestCase):
         player.set_muted(False)
         state = os.path.join(_TMP, "state")
         if os.path.isdir(state):
-            for name in os.listdir(state):
-                os.remove(os.path.join(state, name))
+            shutil.rmtree(state)
         self.spoken = []
-        p1 = mock.patch.object(voice, "spawn_speaker", side_effect=lambda t, s: self.spoken.append((s, t)))
+        p1 = mock.patch.object(voice, "spawn_speaker", side_effect=lambda t, s, *a: self.spoken.append((s, t)))
         p2 = mock.patch.object(player, "relay_send", return_value=False)
         p1.start(); p2.start()
         self.addCleanup(p1.stop); self.addCleanup(p2.stop)
@@ -161,13 +162,49 @@ class HeadlessArgsTests(unittest.TestCase):
                                                   (None, [])), "")
 
 
-class AdapterTests(unittest.TestCase):
-    def test_opencode_adapter_vouches_for_interactive_turn(self):
-        cfg = player.load_config()
-        self.assertEqual(voice.interactive_reason({"adapter_interactive": True}, cfg, {}, False, "opencode",
-                                                  (None, [])), "")
+TUI = (40128, "ttys004", "opencode")
+SERVER = (73560, "??", "/Users/ian/.npm-global/lib/node_modules/@opencode/cli/bin/opencode.exe serve --service")
+RUN = (51731, "??", "opencode run Reply with exactly: Test only.")
+HERMES_Z = (52591, "??", "/Users/ian/.hermes/tools/python3 -I -c import os, re ('-z', '--full-tree') -z Reply now.")
+GATEWAY = (40949, "??", "/Users/ian/.hermes/tools/python3 -m hermes_cli.main --profile default gateway run --quiet")
+HERMES_TUI = (60001, "ttys002", "/Users/ian/.hermes/tools/python3 -I -c import os, re ('-z', '--full-tree') chat")
+CWD = {40128: "/p/secondbrain", 51731: "/p/MasterChief"}.get
 
-    def test_only_opencode_may_vouch(self):
+
+class SharedServerTests(unittest.TestCase):
+    """OpenCode and Hermes plugins run in one shared server; the client processes decide."""
+
+    def reason(self, source, payload, procs):
+        return voice.client_reason(source, payload, procs, cwd_of=lambda pid: CWD(pid, ""))
+
+    def test_opencode_tui_turn_speaks_while_a_script_runs_elsewhere(self):
+        self.assertEqual(self.reason("opencode", {"cwd": "/p/secondbrain"}, [TUI, SERVER, RUN]), "")
+
+    def test_opencode_run_is_quiet_even_with_tui_open(self):
+        self.assertEqual(self.reason("opencode", {"cwd": "/p/MasterChief"}, [TUI, SERVER, RUN]),
+                         "headless (opencode run)")
+
+    def test_opencode_with_no_window_is_quiet(self):
+        self.assertIn("no interactive opencode", self.reason("opencode", {}, [SERVER]))
+
+    def test_hermes_oneshot_is_quiet_and_chat_speaks(self):
+        self.assertEqual(self.reason("hermes", {"platform": "cli"}, [GATEWAY, HERMES_Z]), "headless (hermes -z)")
+        self.assertEqual(self.reason("hermes", {"platform": "cli"}, [GATEWAY, HERMES_TUI]), "")
+        self.assertEqual(self.reason("hermes", {"platform": "desktop"}, [GATEWAY]), "")
+        self.assertIn("no interactive", self.reason("hermes", {"platform": "cli"}, [GATEWAY]))
+
+    def test_verdict_from_prompt_time_is_reused_at_turn_end(self):
+        cfg = player.load_config()
+        payload = {"adapter_interactive": True, "session_id": "ses_abc", "cwd": "/p/MasterChief"}
+        with mock.patch.object(voice, "proc_cwd", side_effect=lambda pid: CWD(pid, "")):
+            first = voice.interactive_reason(payload, cfg, {}, False, "opencode", (None, []), "prompt",
+                                             [TUI, SERVER, RUN])
+        # the run client has exited by the time the turn ends; the stored verdict still applies
+        later = voice.interactive_reason(payload, cfg, {}, False, "opencode", (None, []), "stop", [TUI, SERVER])
+        self.assertEqual(first, "headless (opencode run)")
+        self.assertEqual(later, first)
+
+    def test_only_shared_server_tools_may_vouch(self):
         cfg = player.load_config()
         self.assertIn("no terminal", voice.interactive_reason({"adapter_interactive": True}, cfg, {}, False,
                                                               "claude", (None, [])))
@@ -177,12 +214,11 @@ class ConcurrencyTests(unittest.TestCase):
     def test_parallel_identical_hooks_speak_exactly_once(self):
         import subprocess
         state = os.path.join(_TMP, "state")
-        for name in os.listdir(state) if os.path.isdir(state) else []:
-            os.remove(os.path.join(state, name))
+        shutil.rmtree(state, ignore_errors=True)
         code = (
             "import os,sys,json; sys.path.insert(0, %r); import voice, player; "
-            "voice.spawn_speaker = lambda t, s: print('SPOKE'); "
-            "print(voice.handle_hook('opencode', {'hook_event_name':'Stop','adapter_interactive':True,"
+            "voice.spawn_speaker = lambda t, s, *a: print('SPOKE'); "
+            "print(voice.handle_hook('claude', {'hook_event_name':'Stop',"
             "'last_assistant_message':'The parallel turn finished cleanly. Nothing else to check.'}, env={}, "
             "tty=True, args=(None, [])))" % os.path.join(HERE, "..", "narrator")
         )
@@ -193,6 +229,32 @@ class ConcurrencyTests(unittest.TestCase):
         spoke = sum(o.count("SPOKE") for o, _ in outs)
         self.assertEqual(spoke, 1, outs)
         self.assertFalse(any("Error" in e for _, e in outs), outs)
+
+
+class RelayTests(unittest.TestCase):
+    def cfg(self, url="http://127.0.0.1:18762", when="always"):
+        c = player.load_config()
+        c["relay"].update(url=url, when=when)
+        return c
+
+    def test_relay_rules(self):
+        self.assertFalse(player.relay_wanted(self.cfg(url=""), {"SSH_CONNECTION": "x"}))
+        self.assertTrue(player.relay_wanted(self.cfg(), {}))
+        self.assertFalse(player.relay_wanted(self.cfg(when="ssh"), {}))
+        self.assertTrue(player.relay_wanted(self.cfg(when="ssh"), {"SSH_CONNECTION": "1.2.3.4 5 6.7.8.9 22"}))
+
+    def test_unreachable_relay_never_plays_locally(self):
+        with mock.patch.object(player, "relay_send", return_value=False), \
+                mock.patch.object(player, "synthesize") as synth, mock.patch.object(player.subprocess, "Popen") as pop:
+            out = player.speak_now("Test only.", self.cfg(), gen=player.bump_generation(), source="t")
+        self.assertEqual(out, "relay-unreachable")
+        synth.assert_not_called()
+        pop.assert_not_called()
+
+    def test_relay_accepted(self):
+        with mock.patch.object(player, "relay_send", return_value=True), mock.patch.object(player, "synthesize") as s:
+            self.assertEqual(player.speak_now("Test only.", self.cfg(), gen=player.bump_generation()), "relayed")
+        s.assert_not_called()
 
 
 class GenerationTests(unittest.TestCase):

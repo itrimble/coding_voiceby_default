@@ -35,7 +35,7 @@ GROK_FILE="$HOME/.grok/hooks/voice-narrator.json"
 if [[ -f "$GROK_FILE" ]] && python3 -c 'import json,sys; sys.exit(0 if not json.load(open(sys.argv[1])).get("hooks") else 1)' "$GROK_FILE"; then
   run rm -f "$GROK_FILE"; echo "  removed $GROK_FILE"
 fi
-for c in voice-off voice-on; do
+for c in voice-off voice-on voice-again; do
   [[ -f "$HOME/.claude/commands/$c.md" ]] && { (( DRY )) || cp "$HOME/.claude/commands/$c.md" "$BACKUPS/claude-commands-$c.md.$(date +%Y%m%d-%H%M%S)"; run rm -f "$HOME/.claude/commands/$c.md"; }
 done
 log "removed voice hooks (Claude, Codex, Grok, Qwen) and /voice-off /voice-on"
@@ -45,7 +45,7 @@ bash "$ROOT/scripts/install-voice-adapters.sh" --remove $DRYFLAG
 
 say "Spoken-summary instructions"
 for f in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.grok/AGENTS.md" \
-         "$HOME/.config/opencode/AGENTS.md" "$HOME/.qwen/QWEN.md" "$HOME/.hermes/SOUL.md" "$HOME/.pi/agent/AGENTS.md"; do
+         "$HOME/.config/opencode/AGENTS.md" "$HOME/.qwen/QWEN.md" "$HOME/.hermes/SOUL.md" "$HOME/.pi/agent/AGENTS.md" "$HOME/.dsh/AGENTS.md"; do
   [[ -f "$f" ]] && python3 "$ROOT/scripts/lib/instructions.py" remove "$f" --backup-dir "$BACKUPS" $DRYFLAG
 done
 log "removed voice-stack block from agent instruction files"
@@ -60,6 +60,12 @@ if [[ "$(uname)" == "Darwin" ]]; then
     run rm -f "$plist"; echo "  stopped and removed $label"
   done
   log "stopped and removed LaunchAgents local.ian.voice-kokoro / local.ian.voice-relay"
+fi
+
+if [[ -f "$HOME/.ssh/config" ]] && grep -q '^# >>> voice-stack relay' "$HOME/.ssh/config"; then
+  say "SSH voice aliases"
+  if (( DRY )); then echo "  would remove the strix1-voice / strix2-voice / aimacmini-voice block from ~/.ssh/config"
+  else bash "$ROOT/scripts/ssh-voice-aliases.sh" --remove; fi
 fi
 
 if (( VOICEMODE )) && command -v claude >/dev/null; then

@@ -6,6 +6,9 @@
 #   scripts/install-voice-out.sh --dry-run       show what would change
 #   scripts/install-voice-out.sh --only-core     engine + voice command, no harness hooks
 #   scripts/install-voice-out.sh --relay-to-mac  Linux box: send speech to the Mac you SSH in from
+#   scripts/install-voice-out.sh --relay-over-ssh  Mac you also SSH into (the mini): local voice at its own
+#                                                keyboard, the Mac you came from for SSH sessions
+#   scripts/install-voice-out.sh --relay-server  the Mac you sit at: accept speech from those machines
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,13 +24,15 @@ AGENT_PLIST="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 RELAY_LABEL="local.ian.voice-relay"
 RELAY_PLIST="$HOME/Library/LaunchAgents/$RELAY_LABEL.plist"
 
-DRY=0; HOOKS=1; RELAY_TO_MAC=0
+DRY=0; HOOKS=1; RELAY_TO_MAC=0; RELAY_OVER_SSH=0; RELAY_SERVER=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
     --only-core) HOOKS=0 ;;
     --relay-to-mac) RELAY_TO_MAC=1 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    --relay-over-ssh) RELAY_OVER_SSH=1 ;;
+    --relay-server) RELAY_SERVER=1 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -87,13 +92,23 @@ echo "  $VOICE"
 if [[ ! -f "$VS/config.toml" ]]; then
   if (( DRY )); then echo "  would write $VS/config.toml"; else
     cp "$ROOT/config/voice-stack.toml" "$VS/config.toml"
-    if (( RELAY_TO_MAC )); then
+    if (( RELAY_TO_MAC || RELAY_OVER_SSH )); then
       sed -i.bak 's|^url = ""|url = "http://127.0.0.1:18762"|' "$VS/config.toml" && rm -f "$VS/config.toml.bak"
+    fi
+    if (( RELAY_OVER_SSH )); then
+      sed -i.bak 's|^when = "always" |when = "ssh"    |' "$VS/config.toml" && rm -f "$VS/config.toml.bak"
     fi
     log "wrote ~/.voice-stack/config.toml"
   fi
 else
   echo "  keeping existing $VS/config.toml"
+  if (( DRY )); then
+    python3 "$ROOT/scripts/lib/config_sections.py" "$VS/config.toml" "$ROOT/config/voice-stack.toml" --dry-run | sed 's/^/  /'
+  else
+    cp "$VS/config.toml" "$VS/backups/config.toml.$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+    added=$(python3 "$ROOT/scripts/lib/config_sections.py" "$VS/config.toml" "$ROOT/config/voice-stack.toml")
+    [[ -n "$added" ]] && { echo "$added" | sed 's/^/  /'; log "config.toml: $(echo $added) (new sections from the template; existing settings untouched)"; }
+  fi
 fi
 
 # ---------------------------------------------------------------- warm server (macOS)
@@ -142,6 +157,31 @@ EOF
   fi
 fi
 
+# ---------------------------------------------------------------- relay server (the Mac you sit at)
+if [[ "$OS" == "Darwin" ]] && (( RELAY_SERVER )); then
+  say "Relay on 127.0.0.1:18762 (LaunchAgent $RELAY_LABEL): speech from boxes you SSH into"
+  if (( ! DRY )); then
+    [[ -f "$RELAY_PLIST" ]] && cp "$RELAY_PLIST" "$BACKUPS/$RELAY_LABEL.plist.$(date +%Y%m%d-%H%M%S)"
+    cat > "$RELAY_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$RELAY_LABEL</string>
+  <key>ProgramArguments</key><array><string>$VOICE</string><string>relay</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$VS/logs/relay.log</string>
+  <key>StandardErrorPath</key><string>$VS/logs/relay.log</string>
+</dict></plist>
+PLIST
+    launchctl bootout "gui/$(id -u)/$RELAY_LABEL" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$RELAY_PLIST"
+    log "wrote $RELAY_PLIST (voice relay); launchctl bootstrap"
+  else
+    echo "  would write $RELAY_PLIST and start it"
+  fi
+fi
+
 # ---------------------------------------------------------------- harness hooks
 if (( HOOKS )); then
   say "Harness hooks"
@@ -152,8 +192,8 @@ if (( HOOKS )); then
     add "$HOME/.claude/settings.json" UserPromptSubmit claude
     if (( ! DRY )); then
       mkdir -p "$HOME/.claude/commands"
-      for c in voice-off voice-on; do cp "$ROOT/config/claude-commands/$c.md" "$HOME/.claude/commands/$c.md"; done
-      log "hooks Stop+UserPromptSubmit in ~/.claude/settings.json; /voice-off /voice-on in ~/.claude/commands"
+      for c in voice-off voice-on voice-again; do cp "$ROOT/config/claude-commands/$c.md" "$HOME/.claude/commands/$c.md"; done
+      log "hooks Stop+UserPromptSubmit in ~/.claude/settings.json; /voice-off /voice-on /voice-again in ~/.claude/commands"
     fi
   fi
   # Codex: hooks.json (notify is already used by Computer Use, so it is left alone).
@@ -178,7 +218,7 @@ if (( HOOKS )); then
 
   say "Spoken-summary instructions (only files that already exist)"
   for f in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.grok/AGENTS.md" \
-           "$HOME/.config/opencode/AGENTS.md" "$HOME/.qwen/QWEN.md" "$HOME/.hermes/SOUL.md" "$HOME/.pi/agent/AGENTS.md"; do
+           "$HOME/.config/opencode/AGENTS.md" "$HOME/.qwen/QWEN.md" "$HOME/.hermes/SOUL.md" "$HOME/.pi/agent/AGENTS.md" "$HOME/.dsh/AGENTS.md"; do
     [[ -f "$f" ]] && python3 "$ROOT/scripts/lib/instructions.py" add "$f" "$ROOT/config/spoken-summary.md" \
       --backup-dir "$BACKUPS" $DRYFLAG
   done
