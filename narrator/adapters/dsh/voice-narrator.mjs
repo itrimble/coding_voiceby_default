@@ -43,6 +43,10 @@ export function textOf(message) {
     .join('\n')
 }
 
+// Typed input, and automatic /goal rounds: each round starts as the last one ends (one session ran 256),
+// so hushing the previous round leaves only the final summary. A helper reporting in hushes nothing.
+const HUSHES = new Set(['user', 'goal'])
+
 function isSubagent(session) {
   return session?.header?.origin === 'subagent'
 }
@@ -58,7 +62,7 @@ export function apply(ctx) {
       if (event.type === 'turn/start') {
         lastText.delete(key)
       } else if (event.type === 'user/message' || event.type === 'command/run') {
-        if (event.data?.source?.kind === 'user') callVoice('prompt', { session_id: key, cwd })
+        if (HUSHES.has(event.data?.source?.kind)) callVoice('prompt', { session_id: key, cwd })
       } else if (event.type === 'assistant/message') {
         const data = event.data ?? {}
         if (data.interrupted) return
