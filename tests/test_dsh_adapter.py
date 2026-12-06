@@ -54,6 +54,11 @@ emit(main, 'turn/start', { turn: 3 })
 emit(main, 'user/message', { content: [], source: { kind: 'subagent-settled', form: 'notice' } })
 emit(main, 'assistant/message', { turn: 3, step: 1, message: { content: 'Helper result folded in.' } })
 emit(main, 'turn/end', { turn: 3, reason: { kind: 'completed' } })
+// a typed slash command (/goal) hushes; the automatic goal rounds after it don't
+emit(main, 'command/run', { commandId: 'c1', name: 'goal', source: { kind: 'user' } })
+emit(main, 'turn/start', { turn: 4 })
+emit(main, 'user/message', { content: [], source: { kind: 'goal' } })
+emit(main, 'turn/end', { turn: 4, reason: { kind: 'completed' } })
 // 5: an ordinary fork may keep parentSession; only origin marks a helper
 emit(oldFork, 'turn/start', { turn: 1 })
 typed(oldFork, 'carry on')
@@ -84,7 +89,7 @@ class DshPluginTests(unittest.TestCase):
         calls = []
         for _ in range(50):  # the plugin does not wait for its children
             calls = [p.read_text().strip() for p in sorted((home / "calls").glob("call.??????"))]
-            if len(calls) >= 6:
+            if len(calls) >= 7:
                 break
             time.sleep(0.1)
         time.sleep(0.3)
@@ -100,8 +105,9 @@ class DshPluginTests(unittest.TestCase):
             [("s1", "/tmp/proj", "All done.\nSpoken summary: The tests pass now."),
              ("s1", "/tmp/proj", "Helper result folded in."),
              ("s3", "/tmp/fork", "Fork reply.")])
-        # typed turns only: two in the main session, one in the fork; never the helper or its report
-        self.assertEqual(sorted(p["session_id"] for p in prompts), ["s1", "s1", "s3"])
+        # typed only: two messages and a command in the main session, one message in the fork; never the
+        # helper, its report or an automatic goal round
+        self.assertEqual(sorted(p["session_id"] for p in prompts), ["s1", "s1", "s1", "s3"])
         self.assertFalse(any("Sub-agent" in c or "Half a thought" in c for c in calls))
 
 

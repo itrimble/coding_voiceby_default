@@ -11,6 +11,7 @@
  *   marks a sub-agent (old forks keep a parentSession),
  *   user/message { content, source: { kind } }; kind 'user' is a typed prompt, 'subagent-settled' is a
  *   helper reporting in, which also starts a turn,
+ *   command/run { name, source: { kind } }: a typed slash command such as /goal,
  *   assistant/message { turn, step, message, stream, interrupted? }, turn/end { turn, reason: { kind } }.
  */
 import { spawn } from 'node:child_process'
@@ -56,7 +57,7 @@ export function apply(ctx) {
       const cwd = session?.header?.cwd
       if (event.type === 'turn/start') {
         lastText.delete(key)
-      } else if (event.type === 'user/message') {
+      } else if (event.type === 'user/message' || event.type === 'command/run') {
         if (event.data?.source?.kind === 'user') callVoice('prompt', { session_id: key, cwd })
       } else if (event.type === 'assistant/message') {
         const data = event.data ?? {}
