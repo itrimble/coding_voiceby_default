@@ -116,7 +116,9 @@ class QueueTests(StateDir):
             results = {}
             a = threading.Thread(target=self.play, args=(results, "A", player.snapshot(["a"]), cfg))
             a.start()
-            time.sleep(0.1)
+            deadline = time.time() + 5
+            while not started and time.time() < deadline:  # B must arrive while A is playing
+                time.sleep(0.01)
             b = threading.Thread(target=self.play, args=(results, "B", {**player.snapshot(["b"]),
                                                                         "created": time.time()}, cfg))
             b.start()
