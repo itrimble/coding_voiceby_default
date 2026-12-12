@@ -284,3 +284,24 @@ struct HFClientTests {
         await #expect(throws: HFError.http(404, "nope/missing")) { try await HFClient(transport: FakeHub()).info(repo: "nope/missing") }
     }
 }
+
+@Suite("Free disk space")
+struct FreeSpaceTests {
+    @Test func countsRealFreeSpaceNotPurgeableSpace() throws {
+        let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let reported = ModelStore.volumeFreeBytes(dir)
+        var fs = statfs()
+        #expect(statfs(dir.path, &fs) == 0)
+        let real = Int64(fs.f_bavail) * Int64(fs.f_bsize)
+        // Within 2 GB of what the filesystem says (free space moves a little while the test runs).
+        #expect(abs(reported - real) < 2_000_000_000, "reported \(reported), filesystem says \(real)")
+        // And never more than the generous figure that includes purgeable space.
+        let generous = try dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage ?? 0
+        #expect(reported <= generous)
+    }
+
+    @Test func aFolderThatDoesNotExistYetUsesItsParentsVolume() {
+        let missing = tempDir().appendingPathComponent("not/created/yet")
+        #expect(ModelStore.volumeFreeBytes(missing) > 0)
+    }
+}

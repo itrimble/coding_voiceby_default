@@ -50,14 +50,14 @@ public enum ModelCatalog {
             include: ["Preprocessor.mlmodelc/**", "Encoder.mlmodelc/**", "Decoder.mlmodelc/**",
                       "JointDecisionv3.mlmodelc/**", "parakeet_vocab.json", "parakeet_v3_vocab.json"],
             license: "CC-BY-4.0", languages: ["en", "multi-eu"],
-            note: "Neural Engine. FluidAudio's most accurate Parakeet at the same speed as v3."),
+            note: "Neural Engine. FluidAudio's newer Parakeet build. No published English error rate found, so it is not the default."),
         ModelEntry(
             id: "parakeet-v2-en", name: "Parakeet 0.6B v2 (English)", engine: "fluid.parakeet",
             options: ["version": "v2"], repo: "FluidInference/parakeet-tdt-0.6b-v2-coreml",
             include: ["Preprocessor.mlmodelc/**", "Encoder.mlmodelc/**", "Decoder.mlmodelc/**",
                       "JointDecision.mlmodelc/**", "parakeet_vocab.json"],
             license: "CC-BY-4.0", languages: ["en"],
-            note: "English only. Neural Engine."),
+            note: "English only. Neural Engine. Published English error rate 4.11% (Handy's model benchmark); the default."),
         ModelEntry(
             id: "parakeet-v3", name: "Parakeet 0.6B v3 (25 languages)", engine: "fluid.parakeet",
             options: ["version": "v3"], repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml",

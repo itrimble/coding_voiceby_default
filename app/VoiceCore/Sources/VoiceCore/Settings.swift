@@ -41,7 +41,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// otherwise paste every dictation twice while they coexist.
     public static let `default` = AppSettings(
         hotkey: .rightOption, cancelKey: .escape, activation: .holdOrToggle, holdThresholdMs: 300,
-        tailMs: 150, microphoneUID: nil, modelID: "parakeet-ultra", language: nil,
+        tailMs: 150, microphoneUID: nil, modelID: "parakeet-v2-en", language: nil,
         cleaner: TextCleaner(), pasteMode: .clipboardPaste, restoreClipboard: true,
         historyLimit: 50, soundFeedback: false, unloadAfterMinutes: 5)
 

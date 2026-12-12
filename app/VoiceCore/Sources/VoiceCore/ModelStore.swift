@@ -90,6 +90,9 @@ public struct InstallProgress: Equatable, Sendable {
     public var bytesDone: Int64
     public var bytesTotal: Int64
     public var currentFile: String
+    public init(bytesDone: Int64, bytesTotal: Int64, currentFile: String) {
+        self.bytesDone = bytesDone; self.bytesTotal = bytesTotal; self.currentFile = currentFile
+    }
     public var fraction: Double { bytesTotal > 0 ? Double(bytesDone) / Double(bytesTotal) : 0 }
 }
 
@@ -129,8 +132,10 @@ public actor ModelStore {
         while !FileManager.default.fileExists(atPath: probe.path), probe.pathComponents.count > 1 {
             probe.deleteLastPathComponent()
         }
-        let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage ?? 0
+        // Actual free space. "Available for important usage" also counts purgeable caches macOS
+        // might clear later, which on a nearly full disk overstates the room by tens of GB.
+        let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        return Int64(values?.volumeAvailableCapacity ?? 0)
     }
 
     // MARK: - Reading
