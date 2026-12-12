@@ -81,6 +81,17 @@ scripts/install-menubar.sh      # wraps the binary in an app, signs it ad hoc, s
 
 Quit from its menu stops it until the next login. `scripts/uninstall.sh` removes it; `scripts/doctor.sh` checks it.
 
+## The standalone app (in progress, branch `feat/standalone-app`)
+
+Voice Bar wraps Handy. The app in `app/` replaces it: one menu bar app that does the dictation itself, with no Handy and no Python. Hold Right Option (not Handy's Left Shift, so both can run while you compare), speak, let go, and the text lands at your cursor. Narration inside the app is the next step and is not built yet.
+
+- **Models are swappable and capped.** Parakeet v2, v3 and Ultra (Core ML, Neural Engine) plus Apple's built-in recogniser. The Models window installs, updates, removes and swaps them, searches Hugging Face, and takes a repo laid out like a built-in one. Nothing over 4 GB installs, and 5 GB of disk is always left free.
+- **Build it:** `scripts/build-voiceby.sh` (tests, release build, bundle, sign). Benchmark: `app/VoiceApp/.build/release/vbbench`. Tests: `swift test` in `app/VoiceCore` (134) and `app/VoiceApp` (4, they need an installed model and skip themselves without one).
+- **Measured on 5 of my own AirPods dictations (76 s), 11 Dec 2026:** 85 to 152 times faster than real time, 0.05 to 0.14 s to load a model once Core ML has compiled it (the first-ever load took 15 to 17 s), and 63 to 77 MB of memory growth at peak. Neural Engine memory is outside that number and was not measured.
+- **Not measured:** accuracy. My only reference was Handy's own transcript, which is a guess, so the benchmark says how much each model *disagrees with Handy*, not which is right. That needs you to read a script aloud.
+- **Not verified:** the hotkey, the microphone and pasting into another app. They need Microphone, Input Monitoring and Accessibility grants that only you can give, so I have not seen one real dictation through the app.
+- **Not built yet vs Handy:** a recording overlay, a post-processing LLM step, a transcription hook, CLI flags, a language hint and a voice-activity model. The app trims silence with a simple energy check instead.
+
 ## How to talk to an agent
 
 - **Think, then hold.** Hold the key when you know your first sentence. Pauses are fine; Handy trims silence.
