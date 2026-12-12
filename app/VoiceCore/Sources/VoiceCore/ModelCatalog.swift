@@ -61,7 +61,7 @@ public enum ModelCatalog {
         ModelEntry(
             id: "parakeet-v3", name: "Parakeet 0.6B v3 (25 languages)", engine: "fluid.parakeet",
             options: ["version": "v3"], repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml",
-            include: ["Preprocessor.mlmodelc/**", "Encoder_v2.mlmodelc/**", "Decoder.mlmodelc/**",
+            include: ["Preprocessor.mlmodelc/**", "Encoder.mlmodelc/**", "Decoder.mlmodelc/**",
                       "JointDecisionv3.mlmodelc/**", "parakeet_vocab.json", "parakeet_v3_vocab.json"],
             license: "CC-BY-4.0", languages: ["multi-eu"],
             note: "25 European languages. Neural Engine."),
