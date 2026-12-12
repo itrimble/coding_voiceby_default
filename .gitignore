@@ -8,3 +8,10 @@ __pycache__/
 # Swift package build output
 menubar/.build/
 menubar/.swiftpm/
+
+# Standalone app (app/): build output, and anything the benchmark produces. Audio and
+# transcripts are personal and this repo is public, so benchmark output never goes in git.
+app/*/.build/
+app/*/.swiftpm/
+app/bench-out/
+app/**/*.xcresult
