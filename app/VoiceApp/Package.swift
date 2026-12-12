@@ -8,6 +8,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "vbbench", targets: ["vbbench"]),
+        .executable(name: "VoiceBy", targets: ["VoiceBy"]),
     ],
     dependencies: [
         .package(path: "../VoiceCore"),
@@ -24,10 +25,20 @@ let package = Package(
         .target(name: "EngineApple", dependencies: [
             .product(name: "VoiceCore", package: "VoiceCore"),
         ]),
+        .target(name: "EngineRegistry", dependencies: [
+            .product(name: "VoiceCore", package: "VoiceCore"), "EngineFluid", "EngineApple",
+        ]),
+        // The menu bar app. Everything it decides lives in VoiceCore; this target only touches the system.
+        .executableTarget(name: "VoiceBy", dependencies: [
+            .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry",
+        ]),
         // Head-to-head benchmark: same audio, every engine, accuracy + speed + memory.
         .executableTarget(name: "vbbench", dependencies: [
-            .product(name: "VoiceCore", package: "VoiceCore"),
-            "EngineFluid", "EngineApple",
+            .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry",
+        ]),
+        // Real model, real audio. Skips itself when the model is not installed, so CI stays green.
+        .testTarget(name: "VoiceAppTests", dependencies: [
+            .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry",
         ]),
     ]
 )

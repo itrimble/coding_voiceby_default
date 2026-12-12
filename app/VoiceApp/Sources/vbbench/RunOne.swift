@@ -1,7 +1,6 @@
 import Foundation
 import VoiceCore
-import EngineFluid
-import EngineApple
+import EngineRegistry
 
 /// Download a model through the real store (4 GB cap, free-disk floor, checksums). This runs in its
 /// own process, never the measuring one: download buffers would otherwise inflate its baseline.
@@ -32,7 +31,7 @@ func runOne(modelID: String, setDir: URL, modelsDir: URL, repeats: Int) async th
         guard installed != nil else { throw EngineError.modelMissing("\(entry.name) is not installed; run `vbbench install --model \(entry.id)` first") }
     }
 
-    let engine = try makeEngine(for: entry)
+    let engine = try EngineRegistry.make(for: entry)
     let before = MemoryFootprint.currentBytes()
     var peak = before
 
@@ -107,16 +106,6 @@ enum SystemHelpers {
             if names.contains(where: { parts[1].contains($0) }) { kb += rss }
         }
         return kb / 1024
-    }
-}
-
-func makeEngine(for entry: ModelEntry) throws -> any SpeechEngine {
-    switch entry.engine {
-    case "fluid.parakeet": return FluidParakeetEngine()
-    case "apple.speech":
-        if #available(macOS 26.0, *) { return AppleSpeechEngine() }
-        throw EngineError.unsupported("Apple's on-device speech needs macOS 26")
-    default: throw EngineError.unsupported("no engine named \(entry.engine)")
     }
 }
 
