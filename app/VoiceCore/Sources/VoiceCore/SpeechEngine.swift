@@ -6,9 +6,11 @@ public protocol SpeechEngine: Sendable {
     /// Stable id the catalogue refers to, for example "fluid.parakeet".
     var engineID: String { get }
 
-    /// Load `model` (a folder from the model store, or nil for engines that need no files,
-    /// such as Apple's built-in recogniser). Calling it again swaps the model.
-    func load(model: InstalledModel?, language: String?) async throws
+    /// Load the catalogue `entry`. `installed` is its folder from the model store, or nil for
+    /// engines that need no files, such as Apple's built-in recogniser. Calling it again swaps
+    /// the model. Engines read their settings (for example the Parakeet version) from
+    /// `entry.options`.
+    func load(_ entry: ModelEntry, installed: InstalledModel?, language: String?) async throws
 
     /// Transcribe 16 kHz mono samples in the range -1...1.
     func transcribe(_ samples: [Float]) async throws -> Transcript

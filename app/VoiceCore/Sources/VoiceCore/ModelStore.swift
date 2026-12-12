@@ -36,9 +36,13 @@ public enum ModelError: Error, Equatable, LocalizedError, Sendable {
     case checksum(String)
     case size(String)
     case http(Int, String)
+    case unsafePath(String)
+    case badID(String)
 
     public var errorDescription: String? {
         switch self {
+        case .unsafePath(let p): return "Refusing a file path that could escape the model folder: \(p)."
+        case .badID(let id): return "\"\(id)\" is not a valid model id (letters, digits, dots, dashes and underscores only)."
         case .overCap(let b, let c): return "This model needs \(Self.gb(b)) GB; the limit is \(Self.gb(c)) GB."
         case .notEnoughDisk(let n, let f, let floor):
             return "Not enough disk space: it needs \(Self.gb(n)) GB and only \(Self.gb(f)) GB is free (keeping \(Self.gb(floor)) GB spare)."
@@ -50,6 +54,36 @@ public enum ModelError: Error, Equatable, LocalizedError, Sendable {
         }
     }
     static func gb(_ b: Int64) -> String { String(format: "%.2f", Double(b) / 1_000_000_000) }
+}
+
+/// Everything that reaches the filesystem from outside (a model id, a path in a Hub repo, a
+/// sub-folder name) is checked here first. A custom repo is untrusted input.
+public enum ModelPathSafety {
+    /// Files the store writes itself; a repo must not be able to overwrite them.
+    static let reserved: Set<String> = ["manifest.json"]
+
+    /// A relative path of plain components: no "..", no ".", no empty parts, no backslashes,
+    /// no control characters, not absolute.
+    public static func isSafeRelativePath(_ path: String) -> Bool {
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"), !path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else { return false }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        return !parts.contains { $0.isEmpty || $0 == "." || $0 == ".." }
+    }
+
+    public static func isReserved(_ path: String) -> Bool { reserved.contains(path.lowercased()) }
+
+    /// ASCII letters, digits, dot, dash, underscore; starts with a letter or digit; no "..".
+    public static func isSafeID(_ id: String) -> Bool {
+        !id.contains("..") && id.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$", options: .regularExpression) != nil
+    }
+
+    /// True when `url` is inside `root` once `..` and symlinks are resolved.
+    public static func isInside(_ url: URL, root: URL) -> Bool {
+        let base = root.resolvingSymlinksInPath().standardizedFileURL.path
+        let target = url.standardizedFileURL.path
+        let resolvedTarget = url.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(url.lastPathComponent).standardizedFileURL.path
+        return (target.hasPrefix(base + "/") || target == base) && (resolvedTarget.hasPrefix(base + "/") || resolvedTarget == base)
+    }
 }
 
 public struct InstallProgress: Equatable, Sendable {
@@ -109,10 +143,14 @@ public actor ModelStore {
         }.sorted { $0.id < $1.id }
     }
 
-    public func installed(id: String) -> InstalledModel? { read(directory(for: id)) }
+    public func installed(id: String) -> InstalledModel? {
+        guard ModelPathSafety.isSafeID(id) else { return nil }
+        return read(directory(for: id))
+    }
 
     public func bytesOnDisk() -> Int64 { installed().reduce(0) { $0 + $1.bytes } }
 
+    /// Callers must have checked the id with `ModelPathSafety.isSafeID` first.
     private func directory(for id: String) -> URL { root.appendingPathComponent(id, isDirectory: true) }
 
     private func read(_ dir: URL) -> InstalledModel? {
@@ -126,12 +164,19 @@ public actor ModelStore {
 
     public func plan(_ entry: ModelEntry) async throws -> ModelPlan {
         guard let repo = entry.repo else { throw ModelError.systemModel }
+        guard ModelPathSafety.isSafeID(entry.id) else { throw ModelError.badID(entry.id) }
+        if let sub = entry.loadSubpath, !ModelPathSafety.isSafeRelativePath(sub) { throw ModelError.unsafePath(sub) }
         let info = try await client.info(repo: repo)
         if info.gated { throw HFError.gated(repo) }
         let all = try await client.files(repo: repo, revision: info.sha)
         let globs = entry.include.map(Glob.init)
         let chosen = globs.isEmpty ? all : all.filter { Glob.anyMatches(globs, $0.path) }
         guard !chosen.isEmpty else { throw ModelError.noMatchingFiles(repo) }
+        // The tree comes from a server we do not control. Refuse the whole install, rather than
+        // skip the file, if anything it would write is not a plain relative path.
+        for file in chosen where !ModelPathSafety.isSafeRelativePath(file.path) || ModelPathSafety.isReserved(file.path) {
+            throw ModelError.unsafePath(file.path)
+        }
         // Every pattern must match something, or the model would load half-installed.
         for g in globs where !chosen.contains(where: { g.matches($0.path) }) {
             throw ModelError.noMatchingFiles("\(repo) (\(g.pattern))")
@@ -171,6 +216,8 @@ public actor ModelStore {
         var done: Int64 = 0
         for file in plan.files {
             let dest = staging.appendingPathComponent(file.path)
+            // Second line of defence behind `plan`: never write outside the staging folder.
+            guard ModelPathSafety.isInside(dest, root: staging) else { throw ModelError.unsafePath(file.path) }
             if fm.fileExists(atPath: dest.path), (try? Self.verify(dest, against: file)) != nil {
                 done += file.size  // finished on an earlier attempt
                 progress(InstallProgress(bytesDone: done, bytesTotal: total, currentFile: file.path))
@@ -216,6 +263,7 @@ public actor ModelStore {
     }
 
     public func remove(id: String) throws {
+        guard ModelPathSafety.isSafeID(id) else { throw ModelError.badID(id) }
         let dir = directory(for: id)
         if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
         try? fm.removeItem(at: root.appendingPathComponent(id + ".partial"))

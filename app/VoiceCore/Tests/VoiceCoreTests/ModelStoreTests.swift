@@ -188,6 +188,54 @@ struct ModelStoreTests {
         #expect(last.fraction == 1)
     }
 
+    // MARK: - A custom repo is untrusted input
+
+    @Test(arguments: ["../../escape.bin", "a/../../escape.bin", "/etc/passwd", "a\\b.bin", "a//b.bin", "./x.bin", "manifest.json", "Manifest.JSON"])
+    func hostilePathsInARepoAreRefusedBeforeAnythingIsDownloaded(path: String) async throws {
+        let root = tempDir(); defer { try? FileManager.default.removeItem(at: root) }
+        let hub = FakeHub()
+        hub.set("evil/model", .init(sha: "r1", files: [path: bytes(300), "ok.json": Data("{}".utf8)]))
+        let s = ModelStore(root: root.appendingPathComponent("Models"), client: HFClient(transport: hub),
+                           limits: .init(maxModelBytes: 4_000_000_000, minFreeBytesAfter: 0), freeSpace: { _ in 1 << 40 })
+        let e = ModelEntry(id: "evil", name: "Evil", engine: "fake", repo: "evil/model", include: [], license: "MIT", languages: ["en"])
+        await #expect(throws: ModelError.unsafePath(path)) { try await s.install(e) }
+        #expect(hub.downloads.isEmpty)
+        // Nothing was written next to, or above, the models folder.
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("escape.bin").path))
+        #expect(!FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appendingPathComponent("escape.bin").path))
+    }
+
+    @Test(arguments: ["../x", "a/b", "", ".hidden", "x y", "x\0y", String(repeating: "a", count: 81), "é"])
+    func unsafeModelIDsAreRefused(id: String) async throws {
+        let root = tempDir(); defer { try? FileManager.default.removeItem(at: root) }
+        let s = store(hub(), root: root)
+        var e = entry(); e.id = id
+        await #expect(throws: ModelError.badID(id)) { try await s.plan(e) }
+        #expect(await s.installed(id: id) == nil)
+        await #expect(throws: ModelError.badID(id)) { try await s.remove(id: id) }
+    }
+
+    @Test func ordinaryModelIDsAreAccepted() {
+        for id in ["parakeet-ultra", "qwen3_asr.0.6b", "A1", "x"] { #expect(ModelPathSafety.isSafeID(id), "\(id)") }
+    }
+
+    @Test func aSubfolderThatEscapesIsRefused() async throws {
+        let root = tempDir(); defer { try? FileManager.default.removeItem(at: root) }
+        var e = entry(); e.loadSubpath = "../outside"
+        await #expect(throws: ModelError.unsafePath("../outside")) { try await store(hub(), root: root).plan(e) }
+    }
+
+    @Test func aSymlinkInsideTheStagingFolderCannotRedirectAWrite() throws {
+        let base = tempDir(); defer { try? FileManager.default.removeItem(at: base) }
+        let staging = base.appendingPathComponent("staging"), outside = base.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: staging.appendingPathComponent("link"), withDestinationURL: outside)
+        #expect(!ModelPathSafety.isInside(staging.appendingPathComponent("link/file.bin"), root: staging))
+        #expect(ModelPathSafety.isInside(staging.appendingPathComponent("a/b/file.bin"), root: staging))
+        #expect(!ModelPathSafety.isInside(staging.appendingPathComponent("../outside/file.bin"), root: staging))
+    }
+
     @Test func catalogueEntriesAreWellFormed() {
         let ids = ModelCatalog.builtIn.map(\.id)
         #expect(Set(ids).count == ids.count)

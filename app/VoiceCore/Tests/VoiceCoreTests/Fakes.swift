@@ -123,7 +123,7 @@ actor FakeEngine: SpeechEngine {
     func holdTranscription() { gate = true }
     func releaseTranscription() { gate = false; waiter?.resume(); waiter = nil }
 
-    func load(model: InstalledModel?, language: String?) async throws {}
+    func load(_ entry: ModelEntry, installed: InstalledModel?, language: String?) async throws {}
     func unload() async {}
     func transcribe(_ samples: [Float]) async throws -> Transcript {
         calls.append(samples.count)
