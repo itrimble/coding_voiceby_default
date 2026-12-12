@@ -56,23 +56,20 @@ func compare(models: [String], setDir: URL, modelsDir: URL, outDir: URL, repeats
 func render(_ results: [EngineResult], failures: [(String, String)], setDir: URL, repeats: Int) -> String {
     var s = "# Dictation engine comparison\n\n"
     s += "Set: `\(setDir.lastPathComponent)`, \(repeats) runs per clip (median), each engine in its own process, after one warm-up run.\n"
-    s += "Memory is `phys_footprint` (what Activity Monitor calls Memory) inside the process: it includes Neural Engine and GPU allocations that RSS leaves out. Growth is measured over the process's own baseline before the model loaded.\n\n"
+    s += "Memory is `phys_footprint` inside the process, as growth over its own baseline before the model loaded. It does not see memory the system holds for us outside the process (the Neural Engine's, for one), which nothing here measures. The System daemons column is a coarse sample of the Neural Engine and speech daemons' RSS, summed, before vs after.\n\n"
 
     let sources = Set(results.flatMap { $0.clips.compactMap(\.referenceSource) })
     let werLabel = sources == ["handy"] ? "Differs from Handy" : "WER"
-    s += "| Model | Size | Load (every launch) | Load (very first) | First call | Median × real time | \(werLabel) | Memory loaded | Memory peak | Left after unload | Process peak RSS |\n"
-    s += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"
+    s += "| Model | Size | Load (every launch) | Load (very first) | First call | Median × real time | \(werLabel) | Memory loaded | Memory peak | Left after unload | Process peak RSS | System daemons |\n"
+    s += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"
     for r in results {
         let size = r.modelBytes == 0 ? "built in" : String(format: "%.2f GB", Double(r.modelBytes) / 1e9)
         let wer = r.wer.map { String(format: "%.1f%%", $0) } ?? "n/a"
         let firstLoad = r.firstEverLoadSeconds.map { "\(fmt($0)) s" } ?? "n/a"
         s += "| \(r.modelName) | \(size) | \(fmt(r.loadSeconds)) s | \(firstLoad) | \(fmt(r.coldFirstCallSeconds)) s | \(String(format: "%.0f", r.rtfx))× | \(wer) | "
-        s += "\(Int(r.footprintAfterLoadMB - r.footprintBeforeMB)) MB | \(Int(r.footprintPeakMB - r.footprintBeforeMB)) MB | \(Int(r.footprintAfterUnloadMB - r.footprintBeforeMB)) MB | \(r.peakResidentMB.map { "\(Int($0)) MB" } ?? "n/a") |\n"
+        s += "\(Int(r.footprintAfterLoadMB - r.footprintBeforeMB)) MB | \(Int(r.footprintPeakMB - r.footprintBeforeMB)) MB | \(Int(r.footprintAfterUnloadMB - r.footprintBeforeMB)) MB | \(r.peakResidentMB.map { "\(Int($0)) MB" } ?? "n/a") | \(r.daemonGrowthMB.map { String(format: "%+.0f MB", $0) } ?? "n/a") |\n"
     }
     s += "\n'Load (very first)' only shows a cold compile the first time a model ever ran on this Mac; Core ML keeps the compiled result, so later comparisons show a small number there. 'Process peak RSS' is the whole process including the benchmark itself; the footprint columns are growth over the baseline.\n"
-    for r in results {
-        if let h = r.helperMB { s += "\n\(r.modelName) works inside system processes; their resident size while it ran was about \(Int(h)) MB (RSS, shared with other apps, so only roughly comparable).\n" }
-    }
     if sources == ["handy"] {
         s += "\n**Not an accuracy score.** The reference text is what Handy transcribed, which is itself a guess. \"Differs from Handy\" measures disagreement with Handy, not correctness. A real WER needs the read-aloud script or hand-corrected references.\n"
     }

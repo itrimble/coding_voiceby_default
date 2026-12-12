@@ -38,9 +38,10 @@ struct EngineResult: Codable {
     var firstEverLoadSeconds: Double?
     /// First transcription after load.
     var coldFirstCallSeconds: Double
-    /// Resident size of the system's own speech processes while this engine worked (RSS, MB). Only
-    /// meaningful for engines that run outside our process, such as Apple's.
-    var helperMB: Double?
+    /// Growth in the summed resident size (RSS) of the system's Neural Engine and speech daemons
+    /// between before the model loaded and after the clips ran. Coarse: those daemons serve every
+    /// app on the Mac, so other activity moves it too.
+    var daemonGrowthMB: Double?
     var footprintBeforeMB: Double
     var footprintAfterLoadMB: Double
     var footprintPeakMB: Double

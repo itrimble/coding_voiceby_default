@@ -1,0 +1,47 @@
+# Read-aloud script for the dictation bake-off. One prompt per line: category|text.
+# Read each line the way you would dictate it. The text is the reference the benchmark scores
+# against, so read what is written, not a paraphrase. Numbers are written as digits on purpose:
+# that is what you want to see on screen when you dictate, and the scorer does not convert between
+# "forty two" and "42", so an engine that formats numbers well is rewarded, not punished. Say each
+# number whichever way is natural to you ("twelve forty" or "one thousand two hundred forty").
+# Nothing here is private; the recordings are, and they never go in git.
+prose|I need you to look at the failing test and tell me why it only breaks on the build server.
+prose|Let's keep the change small. Fix the bug, add a regression test, and leave the refactor for another day.
+prose|The meeting moved to Thursday afternoon, so please send everyone the updated agenda before lunch.
+prose|I read through the pull request this morning and most of it looks good, but the error handling needs another pass.
+prose|Can you explain what this function does in plain English, and then tell me whether it is safe to delete?
+prose|The download keeps stalling near the end, which makes me think the problem is the connection and not the server.
+prose|Write a short summary of what changed today for the team, and keep it honest about what we did not test.
+prose|After lunch I want to go back over the settings screen and make the labels easier to understand.
+prose|It worked on my machine yesterday, so something must have changed overnight.
+prose|Please do not touch the production database until I have looked at the migration myself.
+tech|Rename the SwiftUI view model and update every call site that still uses the old initializer.
+tech|Run the unit tests with verbose output and show me only the failures.
+tech|The Kubernetes pod keeps restarting because the readiness probe times out.
+tech|Add a JSON schema for the config file and validate it at startup instead of failing halfway through.
+tech|Use async await here instead of the completion handler, and make the function throw on a network error.
+tech|Check the GitHub Actions workflow and tell me why the cache step is being skipped.
+tech|The regex should match an IPv4 address but reject anything with a leading zero.
+tech|Switch the build to release mode, strip the debug symbols, and compare the binary size.
+tech|Why does the Neural Engine finish this faster than the GPU when the model is so small?
+tech|Set the environment variable to false, restart the daemon, and tail the log for errors.
+numbers|The invoice total is $1,240.50.
+numbers|Version 4.2.1 fixes the crash, and version 5 drops support for macOS 13.
+numbers|We shipped on December 11th, 2026, at about 4:30 in the afternoon.
+numbers|Allow 64 gigabytes of memory, but never more than three quarters of the disk.
+numbers|The model is 464 megabytes and loads in about a tenth of a second.
+numbers|Meet me in room 214 at the north entrance, and bring the 2 laptops.
+numbers|Set the timeout to 30 seconds, the retry count to 5, and the backoff to 200 milliseconds.
+numbers|Row 17 of the spreadsheet shows a variance of 3.5% against the forecast.
+numbers|The build number went from 102 to 103 after the upload.
+numbers|We have room for about 25 people, so please reply by the 15th.
+names|Ask Priya and Marcus whether the Tailscale link to the Mac mini is up before we start.
+names|Open Xcode, then check the Hugging Face page for the Parakeet model card.
+names|Sarah Okonkwo emailed from Anthropic about the Claude Code release notes.
+names|The Raspberry Pi in the garage is running Home Assistant, and Zigbee keeps dropping the sensor.
+names|Tell Siobhan that the Kubernetes migration is on hold until Wolfgang signs off.
+names|Remnant Security hosts the blog on GitHub Pages, and Namecheap holds the DNS.
+commands|New line. Scroll up. Undo that.
+commands|Stop. Cancel that. Never mind.
+commands|Yes, go ahead and commit it.
+commands|Run it again.

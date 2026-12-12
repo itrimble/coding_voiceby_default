@@ -39,9 +39,11 @@ public enum AudioFileLoader {
     public static func duration(of samples: [Float]) -> Double { Double(samples.count) / sampleRate }
 }
 
-/// Memory the way Activity Monitor and the kernel count it. `phys_footprint` includes
-/// Neural Engine and GPU allocations that plain RSS leaves out, which matters when the
-/// claim is "light on RAM".
+/// This process's memory as the kernel counts it (`phys_footprint`, which stays honest when
+/// pages are compressed or shared). It does not show memory the system holds for us outside the
+/// process, such as the Neural Engine's: nothing here has measured that, and the benchmark only
+/// samples the Neural Engine daemons next to it. Treat "light on RAM" as proven only for what
+/// this number and that sample cover.
 public enum MemoryFootprint {
     public static func currentBytes() -> Int64 {
         var info = task_vm_info_data_t()

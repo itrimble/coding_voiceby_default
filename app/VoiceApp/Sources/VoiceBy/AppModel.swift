@@ -3,6 +3,7 @@ import AVFoundation
 import EngineRegistry
 import Foundation
 import Observation
+import os
 import ServiceManagement
 import SwiftUI
 import VoiceCore
@@ -27,8 +28,12 @@ struct PermissionStatus: Equatable {
 
 /// Everything the windows show and every action they take. Decisions live in VoiceCore; this
 /// class wires them to the microphone, the keyboard and the screen.
+private let log = Logger(subsystem: "com.remnantsecurity.voicebydefault", category: "app")
+
 @MainActor @Observable
 final class AppModel {
+    static let shared = AppModel()
+
     // MARK: What the windows show
     private(set) var settings: AppSettings
     private(set) var state: DictationState = .idle
@@ -107,6 +112,10 @@ final class AppModel {
     func start() async {
         guard !started else { return }
         started = true
+        log.notice("starting")
+        DistributedNotificationCenter.default().addObserver(forName: SingleInstance.showSettings, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.openWindowRequest = "settings" }
+        }
         custom = customStore.load()
         history = await historyStore.all()
         micDevices = MicDevices.all()
@@ -139,6 +148,7 @@ final class AppModel {
                 if minutes > 0 { await self.host.unloadIfIdle(after: Double(minutes) * 60) }
             }
         }
+        log.notice("started: model=\(self.settings.modelID, privacy: .public) usable=\(self.isUsable(self.settings.modelID)) hotkeyReady=\(self.hotkeyReady) mic=\(self.permissions.microphone) input=\(self.permissions.inputMonitoring) ax=\(self.permissions.accessibility)")
         // First run: nothing to dictate with yet, so open the model list.
         if !isUsable(settings.modelID) { openWindowRequest = "models" }
     }

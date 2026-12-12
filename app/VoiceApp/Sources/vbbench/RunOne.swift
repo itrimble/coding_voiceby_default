@@ -33,6 +33,7 @@ func runOne(modelID: String, setDir: URL, modelsDir: URL, repeats: Int) async th
 
     let engine = try EngineRegistry.make(for: entry)
     let before = MemoryFootprint.currentBytes()
+    let daemonsBefore = SystemHelpers.residentMB()
     var peak = before
 
     let loadStart = Date()
@@ -69,7 +70,7 @@ func runOne(modelID: String, setDir: URL, modelsDir: URL, repeats: Int) async th
         results.append(r)
     }
 
-    let helpers = entry.isSystem ? SystemHelpers.residentMB() : nil
+    let daemonGrowth = SystemHelpers.residentMB() - daemonsBefore
     await engine.unload()
     try? await Task.sleep(for: .seconds(2))   // give the allocator a moment before measuring what stays behind
     let afterUnload = MemoryFootprint.currentBytes()
@@ -80,15 +81,16 @@ func runOne(modelID: String, setDir: URL, modelsDir: URL, repeats: Int) async th
     return EngineResult(
         modelID: entry.id, modelName: entry.name, license: entry.license,
         modelBytes: installed?.bytes ?? 0, loadSeconds: loadSeconds, firstEverLoadSeconds: nil,
-        coldFirstCallSeconds: cold, helperMB: helpers,
+        coldFirstCallSeconds: cold, daemonGrowthMB: daemonGrowth,
         footprintBeforeMB: mb(before), footprintAfterLoadMB: mb(afterLoad), footprintPeakMB: mb(peak),
         footprintAfterUnloadMB: mb(afterUnload), peakResidentMB: peakRSS, clips: results, failure: nil)
 }
 
-/// Apple's recogniser does its work in system processes, so our own footprint hides its cost.
-/// This sums the resident size of those processes (RSS, so not directly comparable with footprint).
+/// Some of a model's cost lands in system processes, not ours: the Neural Engine daemons for Core ML,
+/// the speech daemons for Apple's recogniser. This sums their resident size (RSS, so not directly
+/// comparable with our footprint) so the benchmark can show growth there too.
 enum SystemHelpers {
-    static let names = ["speechrecognitiond", "speechanalyzerd", "SpeechRecognitionCore", "speechd", "corespeechd", "assistantd"]
+    static let names = ["/aned", "ANECompilerService", "corespeechd", "CoreEmbeddedSpeechRecognition", "speechrecognitiond", "speechanalyzerd"]
 
     static func residentMB() -> Double {
         let p = Process()
