@@ -76,6 +76,22 @@ if [[ -n "$pid" && "$model" == */*/* ]]; then
   fi
 fi
 
+echo "Menu bar app (optional)"
+VOICEBAR_APP="$HOME/Applications/VoiceBar.app"
+if [[ -x "$VOICEBAR_APP/Contents/MacOS/VoiceBar" ]]; then
+  ok "installed $("$VOICEBAR_APP/Contents/MacOS/VoiceBar" --version 2>/dev/null || echo '?')"
+  pgrep -xq VoiceBar && ok "running" || warn "not running (open $VOICEBAR_APP, or log out and in)"
+  launchctl print "gui/$(id -u)/local.ian.voicebar" >/dev/null 2>&1 \
+    && ok "starts at login (LaunchAgent local.ian.voicebar)" \
+    || warn "LaunchAgent local.ian.voicebar not loaded (run scripts/install-menubar.sh)"
+  # The menu reads and writes through these two voice subcommands; an older installed copy lacks them.
+  "$HOME/.voice-stack/bin/voice" state >/dev/null 2>&1 \
+    && ok "voice command supports the menu ('voice state')" \
+    || warn "installed voice command is too old for the menu (run scripts/install-voice-out.sh)"
+else
+  echo "  not installed (build it with scripts/build-menubar.sh, then scripts/install-menubar.sh)"
+fi
+
 echo "Claude Code"
 if [[ -f "$CLAUDE_SETTINGS" ]]; then
   read -r lvl rest < <(python3 -c '

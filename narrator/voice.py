@@ -9,7 +9,9 @@
   voice off | on          mute / unmute narration
   voice status            show mute state, server health, last lines spoken
   voice test              speak a clearly-labelled test sentence
-  voice voices            list the voices the local model has
+  voice voices [--json]   list the voices the local model has
+  voice state             settings and mute state as one line of JSON (the menu bar app reads this)
+  voice set KEY VALUE     change voice, speed, volume, label or speak_headless in the config
   voice try NAME          hear a voice without changing your setting
   voice relay             (Mac) accept text from remote boxes on 127.0.0.1
 
@@ -437,7 +439,10 @@ def main(argv=None):
         return 0
     if cmd == "voices":
         import commands
-        return commands.cmd_voices()
+        return commands.cmd_voices(json_out="--json" in rest)
+    if cmd in ("state", "set"):
+        import appstate
+        return appstate.cmd_state(rest) if cmd == "state" else appstate.cmd_set(rest)
     if cmd == "try" and rest:
         import commands
         return commands.cmd_try(rest[0])

@@ -31,7 +31,7 @@ ACCENTS = {"a": "American English", "b": "British English", "e": "Spanish", "f":
            "i": "Italian", "j": "Japanese", "p": "Brazilian Portuguese", "z": "Mandarin Chinese"}
 
 
-def cmd_voices():
+def cmd_voices(json_out=False):
     import urllib.parse
     import urllib.request
     cfg = player.load_config()
@@ -42,6 +42,10 @@ def cmd_voices():
     except (OSError, ValueError) as exc:
         print(f"Could not reach the voice server ({exc}). Is it running? Try: voice status")
         return 1
+    if json_out:
+        import appstate
+        print(appstate.voices_json(names, cfg["voice"]["voice"]))
+        return 0
     groups = {}
     for name in names:
         groups.setdefault(name[:1], []).append(name)

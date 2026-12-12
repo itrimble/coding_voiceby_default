@@ -24,6 +24,11 @@ launchctl bootout "gui/$(id -u)/local.ian.handy" 2>/dev/null && echo "  LaunchAg
 rm -f "$HOME/Library/LaunchAgents/local.ian.handy.plist"
 launchctl bootout "gui/$(id -u)/local.ian.mic-router" 2>/dev/null && echo "  mic router stopped" || true
 rm -f "$HOME/Library/LaunchAgents/local.ian.mic-router.plist"
+echo "== Voice Bar menu bar app: stop and remove"
+launchctl bootout "gui/$(id -u)/local.ian.voicebar" 2>/dev/null && echo "  menu bar app stopped" || true
+rm -f "$HOME/Library/LaunchAgents/local.ian.voicebar.plist"
+VOICEBAR_APP="$HOME/Applications/VoiceBar.app"
+[[ -d "$VOICEBAR_APP" ]] && rm -rf "$VOICEBAR_APP" && echo "  removed $VOICEBAR_APP"
 # Remove every login item named Handy (Handy's own toggle and ours can both add one).
 while osascript -e 'tell application "System Events" to delete login item "Handy"' >/dev/null 2>&1; do
   echo "  login item removed"

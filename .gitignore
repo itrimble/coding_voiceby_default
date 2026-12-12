@@ -4,3 +4,7 @@
 __pycache__/
 *.pyc
 *.wav
+
+# Swift package build output
+menubar/.build/
+menubar/.swiftpm/
