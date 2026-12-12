@@ -113,7 +113,7 @@ final class AppModel {
         await host.select(entry(for: settings.modelID), language: settings.language)
         await refreshModels()
         refreshPermissions()
-        startHotkeys()
+        startHotkeys(askForAccess: true)
 
         Task { [weak self, states] in
             for await next in states { await self?.stateChanged(next) }
@@ -167,9 +167,11 @@ final class AppModel {
         }
     }
 
-    func startHotkeys() {
+    /// Start the key tap. `askForAccess` shows macOS's Input Monitoring prompt; only the first
+    /// attempt does, the retries just notice that the user has since said yes.
+    func startHotkeys(askForAccess: Bool = false) {
         hotkeyReady = tap.start()
-        if !hotkeyReady { HotkeyTap.requestPermission() }
+        if !hotkeyReady, askForAccess { HotkeyTap.requestPermission() }
     }
 
     func refreshPermissions() {
