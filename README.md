@@ -37,6 +37,8 @@ Per harness:
 
 The key was Left Option at first (ChatGPT.app owns Option+Space on this Mac). On 1 Dec 2026 you switched it to Left Command in Handy's window, so the repo follows. Command on its own types nothing, so holding it can't leave junk in your prompt. The catch is under *Left Command and shortcuts* below.
 
+**Check this on your Mac:** on 11 Dec 2026 Handy's own settings file (`settings_store.json`) lists the transcribe key as Left Shift, not Left Command, and everything on this page below was written for Left Command. I did not find out when or why it changed. Look at Handy's window, and treat the key named in the tables as whatever is set there.
+
 ## A five-minute drill
 
 Do this once and it sticks.
