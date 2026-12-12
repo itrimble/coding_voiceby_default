@@ -33,3 +33,6 @@ jobs:
       - name: Mic router fixture test (macOS tool)
         if: runner.os == 'macOS'
         run: bash tests/test_mic_router.sh
+      - name: Menu bar app core tests (Swift package, macOS only)
+        if: runner.os == 'macOS'
+        run: swift test --package-path menubar

@@ -48,6 +48,39 @@ Do this once and it sticks.
 5. Hold Left Command, say something, then press **Esc** before releasing. Nothing gets pasted. That's your undo.
 6. Open Claude.app or ChatGPT.app and repeat step 2. Same key, same result.
 
+## The menu bar icon (Voice Bar)
+
+A small menu bar app so you can see and flip the two voice switches without a terminal. Its menu follows Handy's: a version line, the switches, a few submenus, `Settings…` (⌘,) and `Quit` (⌘Q).
+
+| Item | What it does |
+|---|---|
+| **Narration** (tick) | Spoken summaries on or off. Same as `voice on` / `voice off` and `/voice-off` in Claude, so the tick follows whichever you used last. |
+| **Dictation (Handy)** (tick) | Pauses or resumes dictation (whatever key Handy is set to) by stopping and starting Handy. |
+| Repeat Last Summary, Stop Speaking | `voice again` and `voice stop`. |
+| Voice, Speed, Volume | Pick from the menu. Voices are grouped by accent. |
+| **Settings…** | A window for voice (with a *Hear it* button), speed, volume, what is said before each summary, and whether scripted runs speak. |
+| Open Config File | `~/.voice-stack/config.toml`. |
+
+The icon shows what is off: a waveform when both are on, a crossed speaker when narration is muted, a crossed mic when dictation is paused, a moon when both are off, and a warning waveform when the app can't tell.
+
+**How the switches work.** Narration is the existing mute flag, so nothing new to learn. Handy has no off switch of its own, so the dictation tick stops Handy (a polite SIGTERM, never SIGKILL, after cancelling any recording in progress) and starts it again through its LaunchAgent, the only route that keeps the speech model on the internal SSD. While paused, the dictation key does nothing and Handy's own menu bar icon is gone. It comes back at login. If Handy won't quit, the app says so and leaves it running.
+
+**Settings are written to `~/.voice-stack/config.toml`** through `voice set`, one line at a time, comments untouched, with the previous file kept as `~/.voice-stack/backups/config.toml.last-set`. They apply to the next summary. Re-running the installer keeps your values (it only adds whole missing sections).
+
+Install it (the Swift build goes through the build fleet, as everything heavy does here):
+
+```bash
+buildctl run --project "$PWD" --agent claude --requires swift --os macos --memory-gb 3 --disk-gb 6 \
+  --output menubar/.build/release/VoiceBar -- bash scripts/build-menubar.sh   # runs the tests, then builds
+scripts/install-voice-out.sh    # the menu needs `voice state` and `voice set`, which older installs lack.
+                                # This re-runs the whole voice install: it also rewrites and restarts the Kokoro
+                                # LaunchAgent and enables the Hermes plugin. To update only the command, copy
+                                # narrator/appstate.py, commands.py and voice.py into ~/.voice-stack/lib/
+scripts/install-menubar.sh      # wraps the binary in an app, signs it ad hoc, starts it at login
+```
+
+Quit from its menu stops it until the next login. `scripts/uninstall.sh` removes it; `scripts/doctor.sh` checks it.
+
 ## How to talk to an agent
 
 - **Think, then hold.** Hold the key when you know your first sentence. Pauses are fine; Handy trims silence.
@@ -153,7 +186,8 @@ scripts/install.sh             # apply: Handy settings, model on SSD, LaunchAgen
 scripts/doctor.sh              # read-only health check
 scripts/speed-test.sh          # how fast is transcription right now?
 scripts/mic-router.sh --print  # which mic the Mac should be using now
-scripts/uninstall.sh           # voice off, LaunchAgent removed (add --remove-app to delete Handy)
+scripts/install-menubar.sh     # the menu bar icon, from a build (see The menu bar icon)
+scripts/uninstall.sh           # voice off, LaunchAgents and menu bar app removed (add --remove-app to delete Handy)
 ```
 
 The installer is safe to re-run. It enforces the values in `config/handy.json`, so if you change a setting in Handy's window, copy it into that file too, or the next install will undo it. It merges only the keys in `config/` and backs up every file first, to `~/.local/state/voice-by-default/backups`. It has to quit Handy briefly, because Handy rewrites its settings file when it exits.
@@ -173,8 +207,17 @@ Permissions you grant by hand (System Settings > Privacy & Security):
 | AirPods went to the iPhone | Set "Connect to This Mac" (above). AirPods mode should recover a mid-recording grab. |
 | `/voice` says it needs a claude.ai account | You're in an API-key or lab session. Use Left Command. |
 | Space types spaces in Claude Code | Voice is off there. Run `/voice hold`. |
+| No Voice Bar icon | `scripts/doctor.sh` (the *Menu bar app* part). A crowded menu bar can hide it behind the notch; it also stays gone after *Quit* until you log in again, or run `open ~/Applications/VoiceBar.app`. |
+| Voice Bar shows a warning waveform, or its Settings window says the voice command needs updating | The installed `voice` is older than the app. Run `scripts/install-voice-out.sh`. |
+| Dictation tick won't turn off | Handy didn't quit when asked; the app says so and leaves it running. Quit it from Handy's own icon. |
 
 ## Not verified yet
+
+**Voice Bar, 11 Dec 2026.** Checked: 48 Swift tests and 125 Python tests pass; `tests/test_voicebar_handy.sh` passes against a stand-in process (start, stop, repeat, the bootstrap fallback); I built the release binary and wrapped it in an app bundle the way the installer does; that bundle stays up, a second copy exits instead of adding a second icon, and it reports version 0.1.0; its menu, read back from macOS itself and captured open in a screenshot, matches `VoiceBar --print-menu`; the Narration tick created and removed the mute flag and the icon's description followed; the Dictation tick started and stopped the stand-in; choosing Speed 1.2× and British › Emma changed exactly `voice`, `speed` and `lang_code` in a throwaway `config.toml` with the comments intact; the Settings window opened with the right values and its *scripted runs* switch wrote `speak_headless` both ways, and stepping each slider with the accessibility increment and decrement actions (the keyboard and VoiceOver route) wrote `speed` and `volume` with the comments intact; Quit exits. Those checks ran against a throwaway voice stack and a stand-in Handy (a re-signed copy of `sleep`). The first run showed the Settings window as a bare title bar; it now has a fixed height.
+
+Then, with your OK, on the live Mac: I copied `appstate.py`, `commands.py` and `voice.py` into `~/.voice-stack/lib` (the two older files are backed up under `~/.local/state/voice-by-default/backups/`); `voice state` and `voice voices --json` work there and plain `voices` is unchanged. I stopped your real Handy through the app's own code: it took 0.9 s, the main process and its transcription worker both went, nothing was left behind, and the output volume (43, not muted) did not move. Starting it took 0.2 s and brought back a new main process and worker with `HF_HOME` on the internal SSD. Handy's settings file was identical before and after, and its log shows it registering its key again.
+
+Not checked: the app at login, because I did not run `scripts/install-menubar.sh`, so it is built but not installed. `handy --cancel` was only tried with no recording running, so whether it restores the volume mid-recording is untested, and I did not press the dictation key after the restart, so the first real dictation after a pause is yours to try. A mouse drag on the sliders (two scripted drags didn't move them, so only the keyboard route is checked) and the *Say before each summary* menu, which my scripts couldn't open. The *Hear it* and *Open Handy Settings…* buttons, and the login LaunchAgent, were not exercised. The build fleet never took the job (both Macs were refused for memory headroom), so I built it here at your OK; the macOS CI step in `tests.yml` has not run yet.
 
 Verified on 1 Dec 2026: the closed-lid built-in mic records exact silence (−91 dB) and USB Audio records live sound; after the fix, Handy opened USB Audio for a test recording (cancelled, so nothing was pasted); the helper put USB Audio back 3 s after the built-in mic was selected by hand, and left a hand-picked USB Advanced Audio Device alone; doctor passes with 0 warnings. The AirPods and lid-open choices are covered by `tests/test_mic_router.sh` with a fake device list, but not on real hardware: the AirPods weren't connected and the lid stayed closed. The Handy test recording was cancelled before Handy judges silence, so speech through USB Audio is untested. `scripts/uninstall.sh` then `scripts/install.sh` were run again for real: the helper was removed, then reinstalled, and doctor passed with 0 warnings.
 
