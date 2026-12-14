@@ -68,9 +68,10 @@ final class FakeHub: HTTPTransport, @unchecked Sendable {
         return (data, response(url, code))
     }
 
-    func download(_ request: URLRequest, progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, HTTPURLResponse) {
+    func download(_ request: URLRequest, limit: Int64, progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, HTTPURLResponse) {
         let url = request.url!
         guard let data = lookup(url) else { return (URL(fileURLWithPath: "/dev/null"), response(url, 404)) }
+        guard Int64(data.count) <= limit else { throw HFError.tooLarge(limit) }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("fakehub-\(UUID().uuidString)")
         try data.write(to: tmp)
         progress(Int64(data.count))

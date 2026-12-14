@@ -14,6 +14,11 @@ public protocol TextOutput: Sendable {
     func insert(_ text: String) async throws
 }
 
+/// Audible boundaries of capture, independent of the overlay and transcription.
+public enum ListeningCue: Sendable, Equatable {
+    case start, end
+}
+
 public enum DictationState: Equatable, Sendable {
     case idle
     /// The key is down and the microphone is opening. With AirPods this can take a moment
@@ -23,6 +28,14 @@ public enum DictationState: Equatable, Sendable {
     case transcribing
     /// Something went wrong; the next key press starts again from idle.
     case failed(String)
+}
+
+public enum DictationError: Error, LocalizedError, Equatable, Sendable {
+    case transcriptionTimedOut
+
+    public var errorDescription: String? {
+        "Transcription took too long. Try again; if it keeps happening, pick another model."
+    }
 }
 
 /// Key events in, text out. All the timing rules live here so they can be tested without a
@@ -40,17 +53,26 @@ public actor DictationController {
         public var tailMs: Int
         public var cleaner: TextCleaner
         public var modelID: String
+        /// Empty means "insert the cleaned transcript as it is".
+        public var postProcessCommand: String
+        public var postProcessTimeout: Double
         /// Recordings shorter than this are treated as accidental taps.
         public var minAudioSeconds: Double = 0.3
+        /// A stuck model must not swallow every later hotkey press. On timeout the take fails with
+        /// a visible message and the next press can start a new recording.
+        public var transcriptionTimeoutSeconds: Double = 120
         public var trimmer: SilenceTrimmer = SilenceTrimmer()
 
         public init(activation: Activation, holdThresholdMs: Int, tailMs: Int, cleaner: TextCleaner, modelID: String) {
             self.activation = activation; self.holdThresholdMs = holdThresholdMs; self.tailMs = tailMs
             self.cleaner = cleaner; self.modelID = modelID
+            self.postProcessCommand = ""; self.postProcessTimeout = 8
         }
         public init(_ s: AppSettings) {
             self.init(activation: s.activation, holdThresholdMs: s.holdThresholdMs, tailMs: s.tailMs,
                       cleaner: s.cleaner, modelID: s.modelID)
+            self.postProcessCommand = s.postProcessCommand
+            self.postProcessTimeout = s.postProcessTimeout
         }
     }
 
@@ -61,26 +83,30 @@ public actor DictationController {
         public var history: HistoryStore?
         public var now: @Sendable () -> Date
         public var sleep: @Sendable (Int) async -> Void
+        public var onListeningCue: @Sendable (ListeningCue) -> Void
         public var onState: @Sendable (DictationState) -> Void
 
         public init(recorder: AudioRecording, engine: SpeechEngine, output: TextOutput, history: HistoryStore? = nil,
                     now: @escaping @Sendable () -> Date = { Date() },
                     sleep: @escaping @Sendable (Int) async -> Void = { try? await Task.sleep(for: .milliseconds($0)) },
+                    onListeningCue: @escaping @Sendable (ListeningCue) -> Void = { _ in },
                     onState: @escaping @Sendable (DictationState) -> Void = { _ in }) {
             self.recorder = recorder; self.engine = engine; self.output = output; self.history = history
-            self.now = now; self.sleep = sleep; self.onState = onState
+            self.now = now; self.sleep = sleep; self.onListeningCue = onListeningCue; self.onState = onState
         }
     }
 
     private var config: Config
     private let deps: Dependencies
     private(set) var state: DictationState = .idle { didSet { if state != oldValue { deps.onState(state) } } }
-    private var pressedAt: Date?
-    /// The key came up while the microphone was still opening.
-    private var releaseDuringStart = false
+    private var pressedAt: Duration?
+    /// A release can arrive reentrantly while start() is suspended. Preserve its original time.
+    private var releaseDuringStart: Duration?
     private var pipeline: Task<Void, Never>?
     /// Bumped on every new recording and on cancel, so a stale pipeline cannot paste after being cancelled.
     private var generation = 0
+    /// A released key still has a live mic until the configured tail has elapsed.
+    private var listeningGeneration: Int?
 
     public init(config: Config, dependencies: Dependencies) {
         self.config = config; self.deps = dependencies
@@ -92,15 +118,18 @@ public actor DictationController {
     /// Wait for the transcription in flight, if any. Tests and the CLI use it.
     public func waitUntilIdle() async { await pipeline?.value }
 
-    public func handle(_ event: HotkeyEvent) async {
+    /// Supply the keyboard event time for the entire gesture. The serial event consumer
+    /// may not deliver a release until the microphone or sound device has finished opening.
+    public func handle(_ event: HotkeyEvent, at timestamp: Duration? = nil) async {
+        let time = timestamp ?? .seconds(deps.now().timeIntervalSince1970)
         switch event {
-        case .pressed: await pressed()
-        case .released: await released()
+        case .pressed: await pressed(at: time)
+        case .released: released(at: time)
         case .cancel: await cancelCurrent()
         case .interrupted:
             switch state {
-            case .starting where withinHoldThreshold(): await cancelCurrent()
-            case .recording(let latched) where !latched && withinHoldThreshold(): await cancelCurrent()
+            case .starting where withinHoldThreshold(at: time): await cancelCurrent()
+            case .recording(let latched) where !latched && withinHoldThreshold(at: time): await cancelCurrent()
             default: break
             }
         }
@@ -108,13 +137,13 @@ public actor DictationController {
 
     // MARK: - Events
 
-    private func pressed() async {
+    private func pressed(at time: Duration) async {
         switch state {
         case .idle, .failed:
             generation += 1
             let gen = generation
-            pressedAt = deps.now()
-            releaseDuringStart = false
+            pressedAt = time
+            releaseDuringStart = nil
             state = .starting
             do { try await deps.recorder.start() } catch {
                 guard gen == generation else { return }
@@ -124,8 +153,13 @@ public actor DictationController {
             }
             // A cancel can land while the microphone is still opening; if so, close it again.
             guard gen == generation else { await deps.recorder.cancel(); return }
+            listeningGeneration = gen
+            deps.onListeningCue(.start)
             state = .recording(latched: config.activation == .toggle)
-            if releaseDuringStart { releaseDuringStart = false; await released() }
+            if let release = releaseDuringStart {
+                releaseDuringStart = nil
+                released(at: release)
+            }
         case .recording(let latched):
             if latched { beginTranscription() }  // second press of a toggle
         case .starting, .transcribing:
@@ -133,36 +167,53 @@ public actor DictationController {
         }
     }
 
-    private func released() async {
-        if case .starting = state { releaseDuringStart = true; return }
+    private func released(at time: Duration) {
+        if case .starting = state { releaseDuringStart = time; return }
         guard case .recording(let latched) = state, !latched else { return }
         switch config.activation {
         case .hold: beginTranscription()
         case .toggle: break
         case .holdOrToggle:
-            if withinHoldThreshold() { state = .recording(latched: true) } else { beginTranscription() }
+            if withinHoldThreshold(at: time) { state = .recording(latched: true) } else { beginTranscription() }
+        }
+    }
+
+    /// A disconnected listener cannot deliver the release that closes the mic.
+    /// A take that has already been released can finish transcribing normally.
+    public func listenerDisconnected() async {
+        switch state {
+        case .starting, .recording: await cancelCurrent()
+        default: break
         }
     }
 
     private func cancelCurrent() async {
         switch state {
-        case .starting, .recording:
+        case .starting, .recording, .transcribing:
+            let cancelled = generation
+            let closeMic = state == .starting || listeningGeneration == cancelled
+            if state == .transcribing { pipeline?.cancel() }
             generation += 1
             pressedAt = nil
             state = .idle
-            await deps.recorder.cancel()
-        case .transcribing:
-            generation += 1  // let the engine finish, throw the result away
-            pipeline?.cancel()
-            state = .idle
+            if closeMic {
+                await deps.recorder.cancel()
+                finishedListening(cancelled)
+            }
         case .idle, .failed:
             break
         }
     }
 
-    private func withinHoldThreshold() -> Bool {
-        guard let pressedAt else { return false }
-        return deps.now().timeIntervalSince(pressedAt) * 1000 < Double(config.holdThresholdMs)
+    private func finishedListening(_ gen: Int) {
+        guard listeningGeneration == gen else { return }
+        listeningGeneration = nil
+        deps.onListeningCue(.end)
+    }
+
+    private func withinHoldThreshold(at time: Duration) -> Bool {
+        guard let pressedAt, time >= pressedAt else { return false }
+        return time - pressedAt < .milliseconds(config.holdThresholdMs)
     }
 
     // MARK: - Pipeline
@@ -176,8 +227,10 @@ public actor DictationController {
 
     private func runPipeline(config: Config, deps: Dependencies, generation gen: Int, releasedAt: Date) async {
         if config.tailMs > 0 { await deps.sleep(config.tailMs) }
+        guard gen == generation else { return }  // a cancelled tail must not stop the next take
         let samples = await deps.recorder.stop()
         guard gen == generation else { return }
+        finishedListening(gen)
 
         let seconds = Double(samples.count) / 16_000
         guard seconds >= config.minAudioSeconds, let speech = config.trimmer.trim(samples) else {
@@ -185,10 +238,16 @@ public actor DictationController {
             return
         }
         do {
-            let transcript = try await deps.engine.transcribe(speech)
+            let transcript = try await Self.transcribe(speech, using: deps.engine,
+                                                       timeout: config.transcriptionTimeoutSeconds)
             guard gen == generation else { return }
-            let text = config.cleaner.clean(transcript.text)
+            var text = config.cleaner.clean(transcript.text)
             guard !text.isEmpty else { finish(.idle, gen); return }
+            if !config.postProcessCommand.trimmingCharacters(in: .whitespaces).isEmpty {
+                text = await PostProcessor(command: config.postProcessCommand,
+                                           timeout: config.postProcessTimeout).process(text)
+                guard gen == generation else { return }
+            }
             try await deps.output.insert(text)
             guard gen == generation else { return }
             let latency = deps.now().timeIntervalSince(releasedAt)
@@ -204,5 +263,42 @@ public actor DictationController {
         guard gen == generation else { return }
         pressedAt = nil
         state = next
+    }
+
+    /// Race the engine against a deadline. The engine task is unstructured: an engine that ignores
+    /// cancellation may keep running, but it can no longer hold the state machine in `.transcribing`.
+    private static func transcribe(_ samples: [Float], using engine: SpeechEngine,
+                                   timeout: Double) async throws -> Transcript {
+        let gate = ResumeGate()
+        return try await withCheckedThrowingContinuation { continuation in
+            let work = Task {
+                do {
+                    let result = try await engine.transcribe(samples)
+                    if gate.claim() { continuation.resume(returning: result) }
+                } catch {
+                    if gate.claim() { continuation.resume(throwing: error) }
+                }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(max(0.05, timeout)))
+                if gate.claim() {
+                    continuation.resume(throwing: DictationError.transcriptionTimedOut)
+                    work.cancel()
+                }
+            }
+        }
+    }
+}
+
+private final class ResumeGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var finished = false
+
+    func claim() -> Bool {
+        lock.withLock {
+            guard !finished else { return false }
+            finished = true
+            return true
+        }
     }
 }

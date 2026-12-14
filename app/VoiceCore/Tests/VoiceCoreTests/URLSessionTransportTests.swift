@@ -56,7 +56,7 @@ struct URLSessionTransportTests {
         let body = Data((0..<4096).map { UInt8($0 % 251) })
         StubProtocol.handler = { _ in (200, [:], body) }
         let seen = ProgressLog()
-        let (file, response) = try await transport().download(URLRequest(url: URL(string: "https://example.test/f.bin")!)) { total in
+        let (file, response) = try await transport().download(URLRequest(url: URL(string: "https://example.test/f.bin")!), limit: 1 << 30) { total in
             seen.add(total)
         }
         defer { try? FileManager.default.removeItem(at: file) }
@@ -69,9 +69,17 @@ struct URLSessionTransportTests {
 
     @Test func downloadFilesAreMovedOutOfTheSystemTempBeforeReturn() async throws {
         StubProtocol.handler = { _ in (200, [:], Data("x".utf8)) }
-        let (file, _) = try await transport().download(URLRequest(url: URL(string: "https://example.test/g")!)) { _ in }
+        let (file, _) = try await transport().download(URLRequest(url: URL(string: "https://example.test/g")!), limit: 1 << 30) { _ in }
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(FileManager.default.fileExists(atPath: file.path))
         #expect(file.lastPathComponent.hasPrefix("voiceby-dl-"))
+    }
+
+    @Test func downloadStopsWhenTheServerSendsMoreThanDeclared() async throws {
+        StubProtocol.handler = { _ in (200, [:], Data(repeating: 7, count: 4096)) }
+        await #expect(throws: HFError.tooLarge(1_000)) {
+            _ = try await transport().download(URLRequest(url: URL(string: "https://example.test/too-big")!),
+                                              limit: 1_000) { _ in }
+        }
     }
 }

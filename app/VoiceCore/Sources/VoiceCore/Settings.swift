@@ -17,6 +17,25 @@ public enum PasteMode: String, Codable, CaseIterable, Sendable {
     case typeKeys
 }
 
+/// The six menu bar marks in `branding/`. The raw value is also the asset basename, so adding a
+/// drawing means adding a case and two PNGs, nothing else.
+public enum MenuBarIcon: String, Codable, CaseIterable, Sendable, Identifiable {
+    case arc, wave, bubble, keycap, monogram, pulse
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .arc: "Arc"
+        case .wave: "Wave"
+        case .bubble: "Bubble"
+        case .keycap: "Keycap"
+        case .monogram: "Signal V"
+        case .pulse: "Pulse"
+        }
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public var hotkey: Hotkey
     public var cancelKey: Hotkey
@@ -36,6 +55,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var soundFeedback: Bool
     /// Free the model's memory after this many idle minutes; 0 keeps it loaded.
     public var unloadAfterMinutes: Int
+    /// Which hand-drawn menu bar mark to use. SF Symbols remain the fallback when an asset is missing.
+    public var menuBarIcon: MenuBarIcon
+    /// Breathe the menu bar mark while the microphone is live, the same rhythm as the overlay.
+    public var menuBarPulse: Bool
+    /// Optional shell command that polishes the transcript (stdin in, stdout out). Empty disables it.
+    public var postProcessCommand: String
+    public var postProcessTimeout: Double
 
     /// Right Option, not Left Shift: Handy owns Left Shift on this Mac and both apps would
     /// otherwise paste every dictation twice while they coexist.
@@ -43,17 +69,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
         hotkey: .rightOption, cancelKey: .escape, activation: .holdOrToggle, holdThresholdMs: 300,
         tailMs: 150, microphoneUID: nil, modelID: "parakeet-v2-en", language: nil,
         cleaner: TextCleaner(), pasteMode: .clipboardPaste, restoreClipboard: true,
-        historyLimit: 50, soundFeedback: false, unloadAfterMinutes: 5)
+        historyLimit: 50, soundFeedback: false, unloadAfterMinutes: 5, menuBarIcon: .arc,
+        postProcessCommand: "", postProcessTimeout: 8, menuBarPulse: true)
 
     public init(hotkey: Hotkey, cancelKey: Hotkey, activation: Activation, holdThresholdMs: Int, tailMs: Int,
                 microphoneUID: String?, modelID: String, language: String?, cleaner: TextCleaner,
                 pasteMode: PasteMode, restoreClipboard: Bool, historyLimit: Int, soundFeedback: Bool,
-                unloadAfterMinutes: Int) {
+                unloadAfterMinutes: Int, menuBarIcon: MenuBarIcon,
+                postProcessCommand: String, postProcessTimeout: Double, menuBarPulse: Bool) {
         self.hotkey = hotkey; self.cancelKey = cancelKey; self.activation = activation
         self.holdThresholdMs = holdThresholdMs; self.tailMs = tailMs; self.microphoneUID = microphoneUID
         self.modelID = modelID; self.language = language; self.cleaner = cleaner; self.pasteMode = pasteMode
         self.restoreClipboard = restoreClipboard; self.historyLimit = historyLimit
         self.soundFeedback = soundFeedback; self.unloadAfterMinutes = unloadAfterMinutes
+        self.menuBarIcon = menuBarIcon
+        self.postProcessCommand = postProcessCommand
+        self.postProcessTimeout = postProcessTimeout
+        self.menuBarPulse = menuBarPulse
     }
 
     /// Tolerant decoding: a settings file written by an older build still loads, with new
@@ -75,11 +107,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
         historyLimit = try c.decodeIfPresent(Int.self, forKey: .historyLimit) ?? d.historyLimit
         soundFeedback = try c.decodeIfPresent(Bool.self, forKey: .soundFeedback) ?? d.soundFeedback
         unloadAfterMinutes = try c.decodeIfPresent(Int.self, forKey: .unloadAfterMinutes) ?? d.unloadAfterMinutes
+        // A settings file from a newer build may name a mark this build doesn't know yet.
+        menuBarIcon = (try c.decodeIfPresent(String.self, forKey: .menuBarIcon))
+            .flatMap(MenuBarIcon.init(rawValue:)) ?? d.menuBarIcon
+        postProcessCommand = try c.decodeIfPresent(String.self, forKey: .postProcessCommand) ?? d.postProcessCommand
+        postProcessTimeout = try c.decodeIfPresent(Double.self, forKey: .postProcessTimeout) ?? d.postProcessTimeout
+        menuBarPulse = try c.decodeIfPresent(Bool.self, forKey: .menuBarPulse) ?? d.menuBarPulse
     }
 
     enum Keys: String, CodingKey {
         case hotkey, cancelKey, activation, holdThresholdMs, tailMs, microphoneUID, modelID, language
-        case cleaner, pasteMode, restoreClipboard, historyLimit, soundFeedback, unloadAfterMinutes
+        case cleaner, pasteMode, restoreClipboard, historyLimit, soundFeedback, unloadAfterMinutes, menuBarIcon
+        case postProcessCommand, postProcessTimeout, menuBarPulse
     }
 }
 
@@ -95,9 +134,8 @@ public struct SettingsStore: Sendable {
     }
 
     public func save(_ settings: AppSettings) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try enc.encode(settings).write(to: url, options: .atomic)
+        try PrivateFile.write(enc.encode(settings), to: url)
     }
 }
 
@@ -117,4 +155,13 @@ public struct AppPaths: Sendable {
     public var models: URL { home.appendingPathComponent("Models", isDirectory: true) }
     public var settings: URL { home.appendingPathComponent("settings.json") }
     public var history: URL { home.appendingPathComponent("history.json") }
+
+    /// Files written before this rule existed are still 0644; fix them on launch.
+    public func tightenPermissions() {
+        let fm = FileManager.default
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path)
+        for name in ["settings.json", "history.json", "custom-models.json"] {
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: home.appendingPathComponent(name).path)
+        }
+    }
 }

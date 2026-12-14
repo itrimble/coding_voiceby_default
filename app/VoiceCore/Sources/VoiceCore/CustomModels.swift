@@ -69,8 +69,7 @@ public struct CustomModelStore: Sendable {
     }
 
     public func save(_ list: [ModelEntry]) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder.iso.encode(list).write(to: url, options: .atomic)
+        try PrivateFile.write(JSONEncoder.iso.encode(list), to: url)
     }
 }
 

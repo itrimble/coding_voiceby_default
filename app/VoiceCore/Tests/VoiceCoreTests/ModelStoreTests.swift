@@ -245,6 +245,16 @@ struct ModelStoreTests {
         }
         #expect(ModelCatalog.entry(id: AppSettings.default.modelID) != nil)
     }
+
+    @Test func declaredSizesMustBeNonNegativeAndCannotWrap() {
+        func file(_ size: Int64) -> HFFile { HFFile(path: "f", size: size, oid: "oid") }
+        #expect(throws: ModelError.size("f")) {
+            try ModelStore.checkedTotal([file(-1)], cap: 100)
+        }
+        #expect(throws: ModelError.overCap(bytes: Int64.max, cap: 100)) {
+            try ModelStore.checkedTotal([file(Int64.max), file(1)], cap: 100)
+        }
+    }
 }
 
 final class LockedBox<T>: @unchecked Sendable {
@@ -269,6 +279,17 @@ struct HFClientTests {
         let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
                                    headerFields: ["Link": "<https://huggingface.co/api/models/x/y/tree/main?cursor=2>; rel=\"next\""])!
         #expect(HFClient.nextLink(resp) == "https://huggingface.co/api/models/x/y/tree/main?cursor=2")
+    }
+
+    @Test func paginationWillNotFollowAnotherHostOrPlainHTTP() {
+        let base = URL(string: "https://huggingface.co")!
+        func response(_ link: String) -> HTTPURLResponse {
+            HTTPURLResponse(url: URL(string: "https://huggingface.co/api/models/x/y/tree/main")!,
+                            statusCode: 200, httpVersion: nil, headerFields: ["Link": link])!
+        }
+        #expect(HFClient.nextURL(response("<https://evil.example/steal>; rel=\"next\""), host: base) == nil)
+        #expect(HFClient.nextURL(response("<http://huggingface.co/next>; rel=\"next\""), host: base) == nil)
+        #expect(HFClient.nextURL(response("<https://huggingface.co/next>; rel=\"next\""), host: base)?.path == "/next")
     }
 
     @Test func infoReportsTheCommit() async throws {

@@ -83,6 +83,10 @@ struct SettingsTests {
         let store = SettingsStore(url: dir.appendingPathComponent("settings.json"))
         var s = AppSettings.default
         s.modelID = "parakeet-v2-en"; s.holdThresholdMs = 450; s.cleaner.dictionary = ["swift ui": "SwiftUI"]
+        s.menuBarIcon = .keycap
+        s.postProcessCommand = "tr a-z A-Z"
+        s.postProcessTimeout = 3
+        s.menuBarPulse = false
         try store.save(s)
         #expect(store.load() == s)
     }
@@ -92,6 +96,17 @@ struct SettingsTests {
         #expect(store.load() == .default)
     }
 
+    @Test func savedSettingsAreOwnerOnly() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vc-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("settings.json")
+        try SettingsStore(url: url).save(.default)
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        #expect((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: dir.path)
+        #expect((dirAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o700)
+    }
+
     @Test func olderFileWithFewerKeysStillLoads() throws {
         let json = #"{"modelID":"parakeet-v3","historyLimit":7}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
@@ -99,6 +114,16 @@ struct SettingsTests {
         #expect(s.historyLimit == 7)
         #expect(s.hotkey == AppSettings.default.hotkey)
         #expect(s.activation == .holdOrToggle)
+        #expect(s.menuBarIcon == .arc)
+        #expect(s.postProcessCommand.isEmpty)
+        #expect(s.postProcessTimeout == 8)
+        #expect(s.menuBarPulse)
+    }
+
+    @Test func unknownMenuBarIconFallsBack() throws {
+        let json = #"{"menuBarIcon":"hologram"}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        #expect(s.menuBarIcon == .arc)
     }
 
     @Test func corruptFileFallsBackToDefaults() throws {

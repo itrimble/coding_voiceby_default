@@ -186,11 +186,23 @@ public actor ModelStore {
         for g in globs where !chosen.contains(where: { g.matches($0.path) }) {
             throw ModelError.noMatchingFiles("\(repo) (\(g.pattern))")
         }
+        // Sizes come from the server. Reject a negative one and refuse to let the sum wrap before
+        // it is compared with the cap.
+        _ = try Self.checkedTotal(chosen, cap: limits.maxModelBytes)
         let plan = ModelPlan(entry: entry, revision: info.sha, files: chosen.sorted { $0.path < $1.path })
-        if plan.totalBytes > limits.maxModelBytes {
-            throw ModelError.overCap(bytes: plan.totalBytes, cap: limits.maxModelBytes)
-        }
         return plan
+    }
+
+    static func checkedTotal(_ files: [HFFile], cap: Int64) throws -> Int64 {
+        var total: Int64 = 0
+        for file in files {
+            guard file.size >= 0 else { throw ModelError.size(file.path) }
+            let (sum, overflow) = total.addingReportingOverflow(file.size)
+            guard !overflow else { throw ModelError.overCap(bytes: Int64.max, cap: cap) }
+            total = sum
+        }
+        guard total <= cap else { throw ModelError.overCap(bytes: total, cap: cap) }
+        return total
     }
 
     public func checkForUpdate(_ entry: ModelEntry) async throws -> UpdateStatus {
@@ -234,7 +246,7 @@ public actor ModelStore {
             var req = URLRequest(url: client.resolveURL(repo: plan.entry.repo!, revision: plan.revision, path: file.path))
             req.setValue("VoiceByDefault/0.1", forHTTPHeaderField: "User-Agent")
             let base = done
-            let (tmp, resp) = try await client.transport.download(req) { got in
+            let (tmp, resp) = try await client.transport.download(req, limit: file.size) { got in
                 progress(InstallProgress(bytesDone: base + got, bytesTotal: total, currentFile: file.path))
             }
             defer { try? fm.removeItem(at: tmp) }

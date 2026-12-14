@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#05165E"/><stop offset=".48" stop-color="#1730B8"/><stop offset="1" stop-color="#6A1FD8"/>
+  </linearGradient>
+  <radialGradient id="sheen" cx=".28" cy=".12" r=".9">
+    <stop offset="0" stop-color="#7FE8FF" stop-opacity=".38"/><stop offset="1" stop-color="#7FE8FF" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+    <feGaussianBlur stdDeviation="18" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+</defs>
+<rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+<rect width="1024" height="1024" rx="228" fill="url(#sheen)"/>
+<rect x="26" y="26" width="972" height="972" rx="206" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="3"/>
+<g transform="translate(512 512) scale(26) translate(-12 -12)" stroke="#EAF8FF" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round">
+   <rect x="3.6" y="5.6" width="16.8" height="13.6" rx="4"/>
+   <rect x="10.5" y="8.6" width="3" height="5.4" rx="1.5"/>
+   <path d="M8.6 11.9a3.4 3.4 0 0 0 6.8 0"/>
+   <path d="M12 15.3v1.7"/><path d="M10.4 17h3.2"/>
+</g>
+</svg>

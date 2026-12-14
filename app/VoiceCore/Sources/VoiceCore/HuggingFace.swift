@@ -30,12 +30,14 @@ public enum HFError: Error, Equatable, LocalizedError, Sendable {
     case http(Int, String)
     case badResponse(String)
     case gated(String)
+    case tooLarge(Int64)
 
     public var errorDescription: String? {
         switch self {
         case .http(let code, let what): return "Hugging Face answered \(code) for \(what)."
         case .badResponse(let what): return "Unexpected answer from Hugging Face: \(what)."
         case .gated(let repo): return "\(repo) needs a Hugging Face login and licence acceptance; not supported yet."
+        case .tooLarge(let limit): return "A download was larger than the expected \(limit) bytes, so it was stopped."
         }
     }
 }
@@ -44,8 +46,9 @@ public enum HFError: Error, Equatable, LocalizedError, Sendable {
 public protocol HTTPTransport: Sendable {
     func fetch(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
     /// Download to a temporary file and return it; the caller must move it. `progress` gets
-    /// the cumulative byte count.
-    func download(_ request: URLRequest, progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, HTTPURLResponse)
+    /// the cumulative byte count. The transfer is cancelled once it passes `limit`, which comes
+    /// from the Hub tree: a server that understates a file's size cannot fill the disk.
+    func download(_ request: URLRequest, limit: Int64, progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, HTTPURLResponse)
 }
 
 public struct HFClient: Sendable {
@@ -100,7 +103,7 @@ public struct HFClient: Sendable {
                 let lfs = (row["lfs"] as? [String: Any])?["oid"] as? String
                 all.append(HFFile(path: path, size: size, oid: oid, lfsSHA256: lfs))
             }
-            guard let next = Self.nextLink(resp), let url = URL(string: next) else { break }
+            guard let url = Self.nextURL(resp, host: host) else { break }
             req = URLRequest(url: url)
             req.setValue("VoiceByDefault/0.1", forHTTPHeaderField: "User-Agent")
         }
@@ -147,5 +150,13 @@ public struct HFClient: Sendable {
             }
         }
         return nil
+    }
+
+    /// The tree API's `Link` header is server-controlled. Only follow it back to the Hub over
+    /// HTTPS; otherwise a compromised or spoofed page could point the client at another host.
+    static func nextURL(_ resp: HTTPURLResponse, host: URL) -> URL? {
+        guard let next = nextLink(resp), let url = URL(string: next),
+              url.scheme == "https", url.host == host.host else { return nil }
+        return url
     }
 }

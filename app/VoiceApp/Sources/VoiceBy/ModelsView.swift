@@ -36,6 +36,8 @@ struct ModelsView: View {
                     }
                     Text("A model only works if its repo has the same files as the one you pick here. Newer model families need a new engine in the app.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Text("Checksums come from Hugging Face itself, so add only repos you trust. Every file is size- and hash-checked, but the model is still untrusted data.")
+                        .font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Add") { model.addCustom(repo: repo, templateID: layout) }
                             .disabled(!CustomModels.isValidRepo(repo.trimmingCharacters(in: .whitespaces)))

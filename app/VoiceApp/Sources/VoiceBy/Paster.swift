@@ -7,14 +7,17 @@ enum OutputError: LocalizedError {
     case needsAccessibility
 
     var errorDescription: String? {
-        "Typing into other apps needs Accessibility access. The text is on the clipboard; press ⌘V. Turn it on in System Settings > Privacy & Security > Accessibility."
+        "Typing into other apps needs permission to post keyboard events. The text is on the clipboard; press ⌘V. Turn it on in System Settings > Privacy & Security > Accessibility."
     }
 }
 
-enum Accessibility {
-    static var isTrusted: Bool { AXIsProcessTrusted() }
+/// Posting a synthetic ⌘V or keystrokes is gated by the PostEvent TCC service, not full
+/// Accessibility. That distinction matters here: App Sandbox blocks most Accessibility APIs but
+/// allows event posting after this grant.
+enum EventPosting {
+    static var isTrusted: Bool { CGPreflightPostEventAccess() }
     static func prompt() {
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        _ = CGRequestPostEventAccess()
     }
 }
 
@@ -30,7 +33,7 @@ final class Paster: TextOutput, @unchecked Sendable {
 
     func insert(_ text: String) async throws {
         guard !text.isEmpty else { return }
-        guard Accessibility.isTrusted else {
+        guard EventPosting.isTrusted else {
             // Never lose a dictation: leave it on the clipboard and say why it was not pasted.
             await MainActor.run { Self.write(text, to: .general) }
             throw OutputError.needsAccessibility

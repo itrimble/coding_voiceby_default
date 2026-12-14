@@ -31,14 +31,14 @@ let package = Package(
         // The menu bar app. Everything it decides lives in VoiceCore; this target only touches the system.
         .executableTarget(name: "VoiceBy", dependencies: [
             .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry",
-        ]),
+        ], resources: [.process("Resources")]),
         // Head-to-head benchmark: same audio, every engine, accuracy + speed + memory.
         .executableTarget(name: "vbbench", dependencies: [
             .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry",
         ]),
         // Real model, real audio. Skips itself when the model is not installed, so CI stays green.
         .testTarget(name: "VoiceAppTests", dependencies: [
-            .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry",
+            .product(name: "VoiceCore", package: "VoiceCore"), "EngineRegistry", "VoiceBy",
         ]),
     ]
 )

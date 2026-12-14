@@ -52,7 +52,6 @@ public actor HistoryStore {
     public func clear() { items = []; persist() }
 
     private func persist() {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder.iso.encode(items) { try? data.write(to: url, options: .atomic) }
+        if let data = try? JSONEncoder.iso.encode(items) { try? PrivateFile.write(data, to: url) }
     }
 }
