@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice by Default for Mac — Download and user guide</title>
+  <meta name="description" content="Get free dictation for Apple silicon. Set up the shortcut, choose a local model, manage updates and recover a transcript.">
+  <link rel="canonical" href="https://itrimble.github.io/coding_voiceby_default/">
+  <link rel="icon" href="assets/icon-128.png">
+  <link rel="apple-touch-icon" href="assets/icon-512.png">
+  <link rel="stylesheet" href="guide.css">
+  <meta property="og:title" content="Voice by Default for Mac">
+  <meta property="og:description" content="One shortcut for dictating into a text field. Your Mac handles the speech recognition.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://itrimble.github.io/coding_voiceby_default/">
+  <meta property="og:image" content="https://itrimble.github.io/coding_voiceby_default/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Voice by Default microphone icon and a blue waveform on a navy background">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context":"https://schema.org", "@type":"SoftwareApplication", "name":"Voice by Default",
+    "url":"https://itrimble.github.io/coding_voiceby_default/", "image":"https://itrimble.github.io/coding_voiceby_default/assets/og-image.png",
+    "downloadUrl":"https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/Voice-by-Default-0.3.0-arm64.zip",
+    "softwareVersion":"0.3.0","operatingSystem":"macOS 14 or later on Apple silicon",
+    "applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+    "publisher":{"@type":"Organization","name":"Remnant Security Group LLC","url":"https://remnantsecurity.com/"}
+  }
+  </script>
+  <script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#guide">Skip to guide</a>
+<header><div class="wrap bar">
+  <a class="brand" href="#top"><img width="34" height="34" src="assets/icon-128.png" alt="">Voice by Default</a>
+  <nav aria-label="Product links">
+    <a href="#install">Setup</a><a href="#models">Models</a><a href="#support">Help</a>
+    <a class="source" href="https://github.com/itrimble/coding_voiceby_default">GitHub ↗</a>
+  </nav>
+</div></header>
+<main id="top">
+  <div class="hero wrap">
+    <div>
+      <p class="eyebrow">Mac user guide &nbsp; / &nbsp; 0.3.0</p>
+      <h1>Dictate right at<br>the cursor<span>.</span></h1>
+      <p class="intro">Hold a key, speak, then let go. Voice by Default turns speech into text on your Mac and pastes it into the app you’re using.</p>
+      <div class="actions">
+        <a class="primary" href="https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/Voice-by-Default-0.3.0-arm64.zip">Download for Mac ↓</a>
+        <a href="https://github.com/itrimble/coding_voiceby_default/releases/tag/v0.3.0">Release notes</a>
+      </div>
+      <p class="meta">Free · Apple silicon · macOS 14+ · 15.4 MB ZIP</p>
+    </div>
+    <figure>
+      <a href="assets/models.png" aria-label="Open the full-size Models window capture">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/models-light.webp">
+          <img class="window" src="assets/models.webp" width="1480" height="1344" alt="The Models window recommends Parakeet v2 in English and lists three downloaded models.">
+        </picture>
+      </a>
+      <figcaption><em>The English recommendation on an M4 Max, captured with isolated settings on December 14, 2026.</em></figcaption>
+    </figure>
+  </div>
+
+  <div class="wrap body" id="guide">
+    <aside>
+      <nav aria-label="Guide sections">
+        <a href="#install">01 &nbsp; Install</a>
+        <a href="#controls">02 &nbsp; Record</a>
+        <a href="#models">03 &nbsp; Choose a model</a>
+        <a href="#updates">04 &nbsp; Updates</a>
+        <a href="#privacy">05 &nbsp; Privacy</a>
+        <a href="#support">06 &nbsp; Troubleshooting</a>
+        <a href="#verify">07 &nbsp; Verify the ZIP</a>
+      </nav>
+    </aside>
+    <article>
+      <section id="install">
+        <p class="eyebrow">01 / Get started</p>
+        <h2>From download to first sentence</h2>
+        <ol>
+          <li>Open <a href="https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/Voice-by-Default-0.3.0-arm64.zip">the ZIP</a>. Move <strong>Voice by Default</strong> into Applications, then open it. The microphone icon lives in your menu bar.</li>
+          <li>Open <strong>Settings</strong> from the icon. Allow Microphone for recording, Input Monitoring for the shortcut and Accessibility for inserting text. Reopen the app if macOS requests it.</li>
+          <li>Choose <strong>Manage Models</strong>. Confirm the language and size, then click <strong>Install &amp; Use</strong> or <strong>Use This Model</strong>. The download happens once per model revision.</li>
+          <li>Click in a blank note. Hold <kbd>Right Option</kbd>, wait for the red indicator, speak, and release. Allow extra time for the first use while the model loads.</li>
+        </ol>
+        <p class="note"><strong>Already using an earlier version?</strong> Quit the old copy and replace it in Applications. Your saved shortcut and microphone choice carry over. The separate <a href="https://github.com/itrimble/coding_voiceby_default/blob/main/VOICE-STACK.md">Handy and narrator guide</a> covers the earlier command-line setup.</p>
+      </section>
+      <section id="controls">
+        <p class="eyebrow">02 / Record</p>
+        <h2>Hold or tap. Both work.</h2>
+        <p>For a quick sentence, hold the shortcut and release to finish. For a longer thought, tap once, speak, then tap again. In the default mixed mode, the cutoff is 300 milliseconds. Use Settings to change the cutoff, shortcut or activation mode.</p>
+        <div class="modes" aria-label="Recording states">
+          <figure><img width="960" height="192" src="assets/opening.webp" alt="Amber clock and Opening the microphone"><figcaption><em>Wait for the mic. Simulated input, December 14, 2026.</em></figcaption></figure>
+          <figure><img width="960" height="192" src="assets/hold.webp" alt="Red Listening indicator with Release to finish"><figcaption><em>Release a held key to finish. Simulated input, December 14, 2026.</em></figcaption></figure>
+          <figure><img width="960" height="192" src="assets/tap.webp" alt="Red Listening indicator with Tap again to finish"><figcaption><em>Tap again to finish. Simulated input, December 14, 2026.</em></figcaption></figure>
+          <figure><img width="960" height="192" src="assets/transcribing.webp" alt="Blue waveform and Transcribing on this Mac"><figcaption><em>Mic off, transcription in progress. Simulated input, December 14, 2026.</em></figcaption></figure>
+        </div>
+        <p>Press <kbd>Esc</kbd> during recording to discard it. Turn on listening sounds in Settings to hear when the mic starts and stops.</p>
+      </section>
+      <section id="models">
+        <p class="eyebrow">03 / Speech engines</p>
+        <h2>Which model should I use?</h2>
+        <p>Start with the recommendation in Manage Models. It checks the language, chip, memory, disk space and what’s already installed. It never changes your selection on its own.</p>
+        <div class="chooser" hidden>
+          <h3>Try a first-install example</h3>
+          <p>This example stays in your browser. It assumes an Apple silicon Mac with no models installed.</p>
+          <div class="inputs">
+            <label>Dictation language<select id="language"><option value="en">English</option><option value="eu">Another v3 language</option><option value="other">Outside the v3 list</option></select></label>
+            <label>Memory<select id="memory"><option value="large">More than 8 GB</option><option value="small">8 GB or less</option></select></label>
+            <label>Free storage<select id="storage"><option value="yes">6 GB or more</option><option value="no">Less than 5 GB</option></select></label>
+            <label>Apple on-device speech<select id="apple"><option value="yes">Available for this language</option><option value="no">Unavailable</option></select></label>
+          </div>
+          <output aria-live="polite" id="pick"></output>
+        </div>
+        <dl class="models">
+          <dt>Parakeet v2 · 464 MB</dt><dd>For English dictation on Apple silicon.</dd>
+          <dt>Parakeet v3 · 483 MB</dt><dd>For English and <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3">24 other European languages</a>. Try this for French, German or Spanish.</dd>
+          <dt>Parakeet Ultra · 632 MB</dt><dd>An alternative multilingual Core ML build. Try it manually and compare with the same sentence.</dd>
+          <dt>Apple on-device speech</dt><dd>Requires macOS 26 or later and a supported language. The system may download language assets the first time you use it.</dd>
+        </dl>
+        <p>Sizes are approximate, checked December 14, 2026. The app checks the current download size, limits each model to 4 GB and reserves 5 GB of free space.</p>
+        <details><summary>How does the local speed comparison work?</summary><p>For English, if both v2 and v3 are installed, the app can compare their most recent 2–6 second dictations. It needs at least three per model, uses up to 15 and looks for a median time to text more than 15% lower. This measures speed. It doesn’t assess transcription accuracy. Clearing history resets the comparison.</p></details>
+        <details><summary>Can I add another model?</summary><p>Expand Add from Hugging Face. Choose a trusted repository matching one of the supported file layouts. A matching file hash checks the download against the host’s metadata. It cannot establish that a publisher is trustworthy.</p></details>
+      </section>
+      <section id="updates">
+        <p class="eyebrow">04 / Maintenance</p>
+        <h2>Update one, several or the app</h2>
+        <p><strong>Models.</strong> Open Manage Models and click <strong>Check for Model Updates</strong>. Review the size and revision. Click Update beside a model or Update All. Transfers run one at a time. Cancelling keeps the installed copy. Apple manages system speech separately.</p>
+        <p><strong>App.</strong> Choose <strong>Check for App Updates…</strong> in the menu bar. Review the release, then choose whether to install and restart. App updates start with version 0.3.0. For earlier versions, use the download above.</p>
+        <p>Settings has two independent daily checks. Both start off. Enabling a check leaves downloads under your control.</p>
+      </section>
+      <section id="privacy">
+        <p class="eyebrow">05 / Privacy</p>
+        <h2>What leaves this Mac?</h2>
+        <p>Speech recognition runs locally. Voice by Default discards the audio after dictation. It keeps your last 50 transcripts locally by default. Clear history or set the limit to zero in Settings.</p>
+        <p>The destination app receives your text. Clipboard paste briefly places it on the pasteboard, where clipboard managers may see it. You can use simulated keystrokes instead. An optional post-processing command receives text only if you configure it.</p>
+        <p>Opening the model list can request download sizes from Hugging Face. Model searches, checks and downloads use that service. App updates use GitHub and Apple manages system speech assets. These services receive ordinary network request information. Recommendations run on the Mac.</p>
+      </section>
+      <section id="support">
+        <p class="eyebrow">06 / Troubleshooting</p>
+        <h2>When nothing happens</h2>
+        <details open><summary>My shortcut does nothing</summary><p>Reopen the app from Applications to bring up Settings. Confirm Dictation is on, check the exact left or right key, and check the three permissions. Confirm that the selected model is installed. Quit any other dictation app listening for the same key.</p></details>
+        <details><summary>AirPods are connected but the meter is quiet</summary><p>Check the input shown under Microphone in Settings. Use System Default if macOS already has the right device selected, or choose your headset explicitly. Bluetooth headset only requires a Bluetooth input and won’t fall back to a built-in mic.</p></details>
+        <details><summary>I got old text when I pasted</summary><p>Automatic paste restores the old clipboard by default. Choose the sentence under Recent, then press <kbd>⌘ V</kbd>. On a Mac, paste is Command-V. A failed recording may have produced no new transcript.</p></details>
+        <details><summary>A download stopped or an update failed</summary><p>Check your connection and the free space shown in Manage Models. Retry to reuse verified files. If the revision changed, check for updates again. For an app update, the signed ZIP is also available on the releases page.</p></details>
+        <p><a href="https://github.com/itrimble/coding_voiceby_default/issues/new?template=bug.md">Report an issue</a> with macOS version, app version, selected model and steps. Leave recordings, transcripts and private logs out of public reports.</p>
+      </section>
+      <section id="verify">
+        <p class="eyebrow">07 / Distribution</p>
+        <h2>Verify your download</h2>
+        <p>The Mac app is signed with Developer ID and notarized by Apple. Compare your ZIP’s SHA-256 with the version below and the <a href="https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/SHA256SUMS">release checksums</a>.</p>
+        <pre><code>cd ~/Downloads
+shasum -a 256 Voice-by-Default-0.3.0-arm64.zip</code></pre>
+        <p class="hash" id="checksum">2ab3e4858ff73c675faeae204a147f2ec0c7dd4339f817b8b2166bb2fd594676</p>
+        <div class="actions"><a class="primary" href="https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/Voice-by-Default-0.3.0-arm64.zip">Download 0.3.0</a><a href="https://github.com/itrimble/coding_voiceby_default/releases">All releases</a></div>
+      </section>
+    </article>
+  </div>
+</main>
+<footer class="wrap bar"><span>© 2026 Remnant Security Group LLC</span>
+  <nav aria-label="Further reading"><a href="https://github.com/itrimble/coding_voiceby_default">Source</a><a href="https://github.com/itrimble/coding_voiceby_default/issues">Issues</a><a href="https://apps.remnantsecurity.com/">More apps</a></nav>
+</footer>
+</body>
+</html>
