@@ -4,9 +4,11 @@
 
 **On-device dictation for Apple silicon Macs.** Put the cursor in a note, a message or a terminal. Hold Right Option, wait for red, speak and let go. Your words appear where you were typing.
 
-[**Download 0.3.0 for Mac**](https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/Voice-by-Default-0.3.0-arm64.zip) · [Setup and troubleshooting](https://itrimble.github.io/coding_voiceby_default/) · [Release notes](https://github.com/itrimble/coding_voiceby_default/releases) · [Checksums](https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/SHA256SUMS)
+[**Download 0.3.0 for Mac**](https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/Voice-by-Default-0.3.0-arm64.zip) · [Watch the 33-second tour](https://apps.remnantsecurity.com/voice-by-default/#tour) · [Setup and troubleshooting](https://itrimble.github.io/coding_voiceby_default/) · [Release notes](https://github.com/itrimble/coding_voiceby_default/releases) · [Checksums](https://github.com/itrimble/coding_voiceby_default/releases/download/v0.3.0/SHA256SUMS)
 
 Free · macOS 14 or later · Apple silicon · 15.4 MB ZIP · Developer ID signed and Apple notarized
+
+You can also [get the same ZIP on Gumroad](https://remnantsecurity.gumroad.com/l/voice-by-default). Enter $0 for a free copy or pick an amount to support development.
 
 [![Tests](https://github.com/itrimble/coding_voiceby_default/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/itrimble/coding_voiceby_default/actions/workflows/tests.yml)
 

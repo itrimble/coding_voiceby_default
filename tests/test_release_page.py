@@ -64,6 +64,10 @@ class ReleasePageTests(unittest.TestCase):
         self.assertIn(zip_url, (ROOT / "README.md").read_text())
         links = [attrs.get("href") for tag, attrs in self.guide.tags if tag == "a"]
         self.assertGreaterEqual(links.count(zip_url), 2)
+        for target in ("https://remnantsecurity.gumroad.com/l/voice-by-default",
+                       "https://apps.remnantsecurity.com/voice-by-default/#tour"):
+            self.assertIn(target, links)
+            self.assertIn(target, (ROOT / "README.md").read_text())
         self.assertIn(f"{REPO}/releases/download/v{version}/SHA256SUMS", links)
         self.assertRegex(self.guide.html, r'id="checksum">[0-9a-f]{64}<')
         self.assertTrue((ROOT / "VOICE-STACK.md").is_file())
