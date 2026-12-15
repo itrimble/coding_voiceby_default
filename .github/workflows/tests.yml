@@ -10,12 +10,18 @@ permissions:
 
 jobs:
   test:
+    # Keep the two required check names stable across runner image changes.
+    name: test (${{ matrix.check }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]  # the Macs and the Strix boxes
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+        include:
+          - check: macos-latest
+            runner: xcode-27
+          - check: ubuntu-latest
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25  # the standalone app pulls and builds FluidAudio
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -24,6 +30,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "22"  # runs the dsh plugin test
+      # The Xcode 26.6 Swift compiler crashes during IR generation for ModelsView (#10).
+      - name: Use the release toolchain (Xcode 27.2)
+        if: runner.os == 'macOS'
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          test -d "$DEVELOPER_DIR"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          swift --version
       - name: Shell scripts parse
         run: for f in scripts/*.sh tests/*.sh; do bash -n "$f"; done
       - name: Unit tests (narrator, installers, adapters)
@@ -33,3 +48,14 @@ jobs:
       - name: Mic router fixture test (macOS tool)
         if: runner.os == 'macOS'
         run: bash tests/test_mic_router.sh
+      - name: Audio capture script fixtures
+        run: bash tests/test_record_readaloud.sh
+      - name: Standalone app core tests (VoiceCore, macOS only)
+        if: runner.os == 'macOS'
+        run: swift test --package-path app/VoiceCore
+      - name: Standalone app builds and its tests pass (engines, menu bar app; macOS only)
+        # The real-model tests skip themselves here: no model is downloaded on a runner.
+        if: runner.os == 'macOS'
+        run: |
+          swift build --package-path app/VoiceApp --product VoiceBy
+          swift test --package-path app/VoiceApp
