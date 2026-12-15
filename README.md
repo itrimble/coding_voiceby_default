@@ -56,13 +56,13 @@ With v2 and v3 installed for English, the app can compare the median time from r
 
 Speech recognition runs locally. The app discards the audio and keeps up to 50 recent transcripts on this Mac by default. Clear history or set the limit to zero in Settings. Clearing it also resets the speed comparison.
 
-Your destination app receives the text. Clipboard managers can see a temporary paste. Choose simulated keystrokes to avoid that clipboard step. A post-processing command receives the transcript only if you configure one.
+Your destination app receives the text. Clipboard managers can see a temporary paste. Choose simulated keystrokes to avoid that clipboard step. The sandboxed release disables shell post-processing.
 
 Model sizes, searches, downloads and revision checks use Hugging Face. App updates use GitHub. Recommendations stay on the Mac. [Read the privacy notes](https://itrimble.github.io/coding_voiceby_default/#privacy).
 
 ## Build and contribute
 
-Use an Apple silicon Mac with Swift 6 and Xcode with the macOS 26 SDK for the Apple speech engine. The deployment target is macOS 14.
+Use an Apple silicon Mac with Xcode 27.2 and Swift 6.4.2 to match the release build. [Xcode 26.6 can hit a Swift compiler crash](https://github.com/itrimble/coding_voiceby_default/issues/10). The deployment target is macOS 14.
 
 ```sh
 swift test --package-path app/VoiceCore
