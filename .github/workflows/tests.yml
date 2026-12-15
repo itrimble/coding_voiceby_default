@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]  # the Macs and the Strix boxes
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 25  # the standalone app pulls and builds FluidAudio
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -33,3 +33,14 @@ jobs:
       - name: Mic router fixture test (macOS tool)
         if: runner.os == 'macOS'
         run: bash tests/test_mic_router.sh
+      - name: Audio capture script fixtures
+        run: bash tests/test_record_readaloud.sh
+      - name: Standalone app core tests (VoiceCore, macOS only)
+        if: runner.os == 'macOS'
+        run: swift test --package-path app/VoiceCore
+      - name: Standalone app builds and its tests pass (engines, menu bar app; macOS only)
+        # The real-model tests skip themselves here: no model is downloaded on a runner.
+        if: runner.os == 'macOS'
+        run: |
+          swift build --package-path app/VoiceApp --product VoiceBy
+          swift test --package-path app/VoiceApp
