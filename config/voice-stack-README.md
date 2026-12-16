@@ -18,7 +18,7 @@ Installed from `~/projects/coding_voiceby_default` (`scripts/install-voice-out.s
 
 `voice` here means `~/.voice-stack/bin/voice`. The mute switch is the file `~/.voice-stack/muted`: if it exists, nothing speaks.
 
-It stays quiet on purpose for scripted runs (`claude -p`, `codex exec`, `grok -p`, `qwen -p`, `opencode run`, `hermes -z`, `pi -p`), for background agents with no terminal, for sub-agents, for replies that are only code, and for anything already said in the last 10 seconds. OpenCode and Hermes do their work in one shared background server, so for those two the narrator looks at which OpenCode or Hermes windows are open: a chat window on a terminal speaks, a scripted run doesn't.
+It stays quiet on purpose for scripted runs (`claude -p`, `codex exec`, `grok -p`, `qwen -p`, `opencode run`, `hermes -z`, `pi -p`), for background jobs with no terminal, for sub-agents, for replies that are only code, and for anything already said in the last 10 seconds. OpenCode and Hermes do their work in one shared background server, so for those two the narrator looks at which OpenCode or Hermes windows are open: a chat window on a terminal speaks, a scripted run doesn't. Claude Code's own background agents (the ones you start and come back to) do speak, terminal or not.
 
 ## What it says
 
@@ -95,7 +95,7 @@ The Mac mini has its own voice. At the mini's own keyboard it speaks through the
 | A robotic Mac voice instead of Kokoro | The server was unreachable, so it fell back to `say` | Same as above; `~/.voice-stack/logs/voice-server.log` shows why it stopped. |
 | A Strix box or the mini (over SSH) never speaks | You connected with the plain alias | Reconnect with `ssh strix1-voice` (or `strix2-voice`, `aimacmini-voice`). The box's `narrator.log` says `relay unreachable` when this is the cause. |
 | An agent never speaks | Hook not loaded, or the turn counts as scripted or background | `tail ~/.voice-stack/logs/narrator.log`: every hook call logs one line saying what it did and why (for example `quiet: no terminal (background job)`). No line at all means the agent didn't run the hook: restart the agent; in Codex, trust the hooks with `/hooks`. |
-| It speaks for a background job | That job has a terminal | Run it with `VOICE_STACK_SILENT=1`. |
+| It speaks for a background job | That job has a terminal, or it's a Claude Code background agent | Run it with `VOICE_STACK_SILENT=1`. |
 | The first word is slow | The server just started and is loading the model | It warms both models at login (about 5 seconds). After that, a summary starts in roughly 0.2 to 0.8 seconds. A new accent's first sentence takes about 4 seconds. |
 | VoiceMode hears nothing, or the wrong thing | Mic permission or the wrong input | Your terminal app needs System Settings → Privacy & Security → Microphone. Check System Settings → Sound → Input (AirPods count only when they're in your ears). |
 | Two voices at once | Shouldn't happen: a newer summary stops the older one | `voice stop`, then report the two lines from `narrator.log`. |
